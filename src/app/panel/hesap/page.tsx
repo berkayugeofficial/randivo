@@ -7,7 +7,7 @@ import { deviceLabel } from "@/lib/device";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar, Badge, PageHeader, Section } from "@/components/ui";
 import { logoutAction } from "../../auth-actions";
-import { changePasswordAction, resendVerificationAction, revokeOtherSessionsAction, revokeSessionAction } from "./actions";
+import { changeEmailAction, changePasswordAction, resendVerificationAction, revokeOtherSessionsAction, revokeSessionAction } from "./actions";
 
 export const metadata = { title: "Hesabım" };
 
@@ -41,6 +41,21 @@ export default async function AccountPage() {
               ? <Badge tone="ok" icon={MailCheck}>Doğrulandı</Badge>
               : <Badge tone="warn" icon={MailWarning}>Doğrulanmadı</Badge>}
           </div>
+          <details className="group mt-4 border-t border-line pt-3">
+            <summary className="cursor-pointer list-none text-[13px] font-medium text-fg-3 hover:text-fg [&::-webkit-details-marker]:hidden">E-posta adresini değiştir</summary>
+            <ActionForm action={changeEmailAction} resetOnSuccess className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="newEmail">Yeni e-posta</label>
+                <input className="input" id="newEmail" name="email" type="email" required maxLength={200} autoComplete="email" />
+              </div>
+              <div>
+                <label className="label" htmlFor="emailPw">Şifreniz</label>
+                <input className="input" id="emailPw" name="current" type="password" required maxLength={200} autoComplete="current-password" />
+              </div>
+              <p className="hint sm:col-span-2">Yeni adrese doğrulama bağlantısı, eski adrese bilgi e-postası gider. Girişte yeni adresi kullanırsınız.</p>
+              <div className="sm:col-span-2"><SubmitButton className="btn btn-secondary btn-sm">Adresi değiştir</SubmitButton></div>
+            </ActionForm>
+          </details>
           {!user.emailVerified && (
             <ActionForm action={resendVerificationAction} className="mt-4 rounded-xl bg-warn-soft p-3.5">
               <p className="text-[13px] text-fg-2">

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { CircleCheck } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { BotCheck } from "@/components/bot-check";
 import { AuthShell } from "@/components/auth-shell";
 import { loginAction } from "../auth-actions";
 
@@ -35,6 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
           <input className="input" id="password" name="password" type="password" autoComplete="current-password" required maxLength={200} />
         </div>
+        <BotCheck />
         <SubmitButton className="btn btn-primary w-full">Giriş yap</SubmitButton>
       </ActionForm>
     </AuthShell>

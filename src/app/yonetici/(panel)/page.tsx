@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CircleCheckBig, Hourglass } from "lucide-react";
-import { loadLogs, loadOverview, loadTenants } from "@/lib/platform";
+import { billingState, loadLogs, loadOverview, loadTenants } from "@/lib/platform";
+import { todayIn } from "@/lib/time";
 import { systemChecks } from "@/lib/system-health";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { setTenantStatusAction } from "../actions";
@@ -13,6 +14,9 @@ type Problem = { key: string; level: "bad" | "warn"; title: string; hint?: strin
 export default async function AdminHome() {
   const [checks, o, tenants, logs] = await Promise.all([systemChecks(), loadOverview(), loadTenants(), loadLogs(false, 50)]);
   const pending = tenants.filter((t) => t.status === "pending");
+  const today = todayIn("Europe/Istanbul");
+  const smsMonth = tenants.reduce((n, t) => n + t.smsMonth, 0);
+  const pulse = `${o.tenantsActive} salon aktif · bugün ${o.apptsToday} randevu · bu ay ${smsMonth} SMS`;
 
   // Tek liste: sistemi ya da bir salonu calismaz hale getiren her sey
   const problems: Problem[] = [
@@ -27,6 +31,12 @@ export default async function AdminHome() {
       key: t.id, level: t.health.level as "bad" | "warn", title: t.name,
       hint: t.health.issues.map((i) => i.text).join(" · "), href: `/yonetici/salonlar#${t.slug}`,
     })),
+    ...tenants.flatMap((t) => {
+      const b = billingState(t.paidUntil, today);
+      return t.status === "active" && b.state === "overdue"
+        ? [{ key: "pay-" + t.id, level: "warn" as const, title: `${t.name}: ödemesi ${b.days} gün gecikti`, hint: "Ödeme alındıysa tarihini güncelleyin; alınmadıysa salonu askıya alabilirsiniz.", href: `/yonetici/salonlar#${t.slug}` }]
+        : [];
+    }),
   ].sort((a, b) => (a.level === b.level ? 0 : a.level === "bad" ? -1 : 1));
 
   return (
@@ -36,7 +46,7 @@ export default async function AdminHome() {
           <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-ok-soft text-ok"><CircleCheckBig className="size-6" /></span>
           <div>
             <h1 className="text-xl font-semibold tracking-tight">Her şey çalışıyor</h1>
-            <p className="mt-0.5 text-sm text-fg-3">{o.tenantsActive} salon aktif · bugün {o.apptsToday} randevu</p>
+            <p className="mt-0.5 text-sm text-fg-3">{pulse}</p>
           </div>
         </div>
       ) : (
@@ -44,7 +54,7 @@ export default async function AdminHome() {
           <header className="flex items-center gap-3 border-b border-line px-5 py-4">
             <Dot level={problems.some((p) => p.level === "bad") ? "bad" : "warn"} />
             <h1 className="text-lg font-semibold tracking-tight">{problems.length} sorun var</h1>
-            <span className="ml-auto text-[13px] text-fg-3">{o.tenantsActive} salon aktif · bugün {o.apptsToday} randevu</span>
+            <span className="ml-auto text-[13px] text-fg-3">{pulse}</span>
           </header>
           <ul className="divide-y divide-line">
             {problems.map((p) => {

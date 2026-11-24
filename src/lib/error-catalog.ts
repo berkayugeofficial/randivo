@@ -153,6 +153,23 @@ export const ERROR_CATALOG = {
     ],
   },
 
+  // ---------------- Bot korumasi ----------------
+  "turnstile.config": {
+    title: "Bot koruması anahtarı hatalı",
+    level: "critical",
+    impact: "Formlar bot kontrolü olmadan kabul ediliyor (sahte randevu riski).",
+    fix: [
+      "Cloudflare panelinde Turnstile > site ayarlarından gizli anahtarı (secret key) kopyalayın.",
+      "Sunucuda TURNSTILE_SECRET_KEY değerini güncelleyip uygulamayı yeniden başlatın.",
+    ],
+  },
+  "turnstile.unreachable": {
+    title: "Bot korumasına ulaşılamadı",
+    level: "error",
+    impact: "Cloudflare'a ulaşılamadığı için bazı formlar bot kontrolü olmadan kabul edildi.",
+    fix: ["Genelde kısa süreli bir ağ sorunudur; tekrarlıyorsa sunucunun internet erişimini kontrol edin."],
+  },
+
   // ---------------- Online randevu ----------------
   "booking.online": {
     title: "Online randevu işlemi başarısız",

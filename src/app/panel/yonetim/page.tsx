@@ -3,7 +3,7 @@ import { smsConfigured } from "@/lib/sms";
 import { bookingLink } from "@/lib/booking-link";
 import { SmsTiming } from "@/components/sms-timing";
 import {
-  BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
+  BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, Download, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { schedulerHealth, type SchedulerHealth } from "@/lib/reminders";
@@ -33,6 +33,7 @@ const TABS = [
   { id: "asistan", label: "Sesli asistan" },
   { id: "hatirlatma", label: "Hatırlatma" },
   { id: "hesaplar", label: "Hesaplar" },
+  { id: "veriler", label: "Verilerim" },
 ];
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<{ hosgeldin?: string }> }) {
@@ -486,6 +487,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </div>
             <div className="sm:col-span-2"><SubmitButton className="btn btn-secondary"><Plus className="size-4" />Hesap ekle</SubmitButton></div>
           </ActionForm>
+        </Section>
+
+        {/* ---------------- Veriler (KVKK) ---------------- */}
+        <Section id="veriler" icon={Download} title="Verilerim" description="Müşteri ve randevu kayıtlarınızın tamamını Excel olarak indirin.">
+          <div className="flex flex-wrap items-center gap-3">
+            <a href="/panel/disa-aktar" className="btn btn-secondary" download><Download className="size-4" />Excel olarak indir</a>
+            <p className="text-[13px] text-fg-3">Kendi kaydınız için saklayabilirsiniz. Hesabınızı kapatmak isterseniz bize yazın; verileriniz kalıcı olarak silinir.</p>
+          </div>
         </Section>
       </div>
     </div>

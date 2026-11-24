@@ -37,10 +37,12 @@ export const LIMITS = {
   passwordChangePerUser: [8, 60 * 60],
   verifyResendPerUser: [3, 60 * 60],
   verifyEmailPerIp: [30, 60 * 60],
+  emailChangePerUser: [5, 60 * 60],
   // Yazilim yonetici paneli
   adminLoginPerIp: [10, 15 * 60],
   adminLoginPerEmail: [5, 15 * 60],
   adminMutationPerAdmin: [120, 60],
+  adminMfaPerAdmin: [6, 15 * 60],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export async function limit(name: keyof typeof LIMITS, id: string) {

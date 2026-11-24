@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { checkInvite } from "@/lib/invites";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { BotCheck } from "@/components/bot-check";
 import { AuthShell } from "@/components/auth-shell";
 import { registerAction } from "../../auth-actions";
 
@@ -58,6 +59,14 @@ export default async function InviteRegisterPage({ params }: { params: Promise<{
           <input className="input" id="password" name="password" type="password" required minLength={10} maxLength={200} autoComplete="new-password" />
           <p className="hint">En az 10 karakter; harf ve rakam içermeli.</p>
         </div>
+        <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-fg-2">
+          <input type="checkbox" name="terms" required className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" />
+          <span>
+            <a href="/yasal/kosullar" target="_blank" rel="noopener" className="font-medium text-fg underline underline-offset-2">Kullanım koşullarını ve veri işleme ekini</a>{" "}
+            okudum, kabul ediyorum.
+          </span>
+        </label>
+        <BotCheck />
         <SubmitButton className="btn btn-primary w-full">Salonu oluştur</SubmitButton>
       </ActionForm>
     </AuthShell>

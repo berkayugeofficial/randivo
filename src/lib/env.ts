@@ -28,6 +28,11 @@ const schema = z.object({
   MAIL_FROM: z.string().min(3).optional(), // or. "Berber Randevu <no-reply@alanadiniz.com>"
   // Istemci IP'sinin okunacagi guvenilir baslik (or. Cloudflare: cf-connecting-ip). Bkz. src/lib/client-ip.ts
   CLIENT_IP_HEADER: z.string().regex(/^[a-z0-9-]{1,64}$/i).optional(),
+  // Yonetici paneline sadece bu IP'lerden girilebilir (virgulle; IPv4 CIDR olabilir). Bossa kisit yok.
+  ADMIN_ALLOWED_IPS: z.string().max(1000).optional(),
+  // Bot korumasi (Cloudflare Turnstile). Ikisi birlikte verilmeli; yoksa kontrol kapali.
+  NEXT_PUBLIC_TURNSTILE_SITE_KEY: z.string().max(200).optional(),
+  TURNSTILE_SECRET_KEY: z.string().max(200).optional(),
 });
 
 let cached: z.infer<typeof schema> | undefined;

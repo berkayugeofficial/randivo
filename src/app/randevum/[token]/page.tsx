@@ -12,6 +12,7 @@ import { RescheduleCard } from "./reschedule";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { CopyButton } from "@/components/copy-button";
 import { Badge, tl, type Tone } from "@/components/ui";
+import { LegalLinks } from "@/app/yasal/legal-page";
 import { cancelBookingAction, confirmBookingAction } from "../../s/[slug]/actions";
 
 // Baglanti gizli: arama motoruna girmesin, baska siteye Referer ile sizmasin
@@ -137,6 +138,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="mx-auto min-h-dvh max-w-lg px-4 pt-6 pb-10 sm:pt-10">
       <h1 className="mb-5 text-[22px] font-semibold tracking-tight">Randevunuz</h1>
       {children}
+      <LegalLinks className="mt-8" />
     </div>
   );
 }

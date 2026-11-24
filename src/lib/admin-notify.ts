@@ -68,3 +68,19 @@ export async function notifyOwnerStatus(p: { to: string; name: string; salonName
         });
   await sendMail(mail);
 }
+
+/** Yonetici paneline yeni giris: yoneticinin kendisine e-posta (tanimadigi giris varsa hemen fark etsin) */
+export async function notifyAdminLogin(p: { to: string; name: string; device: string; ip: string }) {
+  const when = new Intl.DateTimeFormat("tr-TR", { dateStyle: "long", timeStyle: "short", timeZone: "Europe/Istanbul" }).format(new Date());
+  await sendMail(noticeMail({
+    to: p.to,
+    name: p.name,
+    subject: "Yönetici paneline giriş yapıldı",
+    paragraphs: [
+      `Yazılım Yönetimi paneline giriş yapıldı: ${when}.`,
+      `Cihaz: ${p.device} · IP: ${p.ip}`,
+      "Bu giriş size ait değilse hemen panelde Güvenlik sayfasından tüm oturumları kapatın ve sunucuda şifrenizi yenileyin (npm run admin:create).",
+    ],
+    button: { label: "Güvenlik sayfası", link: `${env().APP_ORIGIN}/yonetici/guvenlik` },
+  }));
+}

@@ -4,6 +4,8 @@ import { db } from "@/db/client";
 import { env } from "./env";
 import { schedulerHealth } from "./reminders";
 import { smsConfigured } from "./sms";
+import { legalConfigured } from "./legal";
+import { turnstileEnabled } from "./turnstile";
 
 /** Yonetici paneli: sistem bilesenlerinin durumu. Her kontrol tek tek; biri cokse digerleri gosterilir. */
 export type CheckLevel = "ok" | "warn" | "bad" | "off";
@@ -50,6 +52,36 @@ export async function systemChecks(): Promise<Check[]> {
   // E-posta
   if (e.RESEND_API_KEY && e.MAIL_FROM) checks.push({ key: "mail", label: "E-posta (Resend)", level: "ok", value: "Ayarlı" });
   else checks.push({ key: "mail", label: "E-posta (Resend)", level: isProd ? "bad" : "off", value: isProd ? "Ayarlanmamış" : "Geliştirme: konsola yazılıyor", hint: "RESEND_API_KEY ve MAIL_FROM tanımlayın; yoksa şifre sıfırlama e-postaları gitmez." });
+
+  // Yedekleme (npm run db:backup her gun calismali)
+  try {
+    const [b] = await db.execute<{ last_ok_at: string | Date | null; last_error: string | null; last_run_at: string | Date | null }>(
+      sql`select * from job_heartbeat_get(${"backup"})`,
+    );
+    const ok = b?.last_ok_at ? new Date(b.last_ok_at) : null;
+    const stale = !ok || Date.now() - ok.getTime() > 26 * 3600_000;
+    const failed = !!b?.last_error && (!ok || new Date(b.last_run_at!) > ok);
+    checks.push({
+      key: "backup", label: "Yedekleme",
+      level: failed ? "bad" : stale ? (isProd ? "bad" : "off") : "ok",
+      value: ok ? `Son yedek: ${relative(ok)}` : "Hiç yedek alınmadı",
+      hint: failed ? `Son deneme başarısız: ${b!.last_error}` : stale ? "Sunucuda her gün 'npm run db:backup' çalışacak bir zamanlayıcı kurun." : undefined,
+    });
+  } catch {
+    checks.push({ key: "backup", label: "Yedekleme", level: "bad", value: "Okunamadı" });
+  }
+
+  // Bot korumasi
+  checks.push(
+    turnstileEnabled()
+      ? { key: "bot", label: "Bot koruması", level: "ok", value: "Cloudflare Turnstile açık" }
+      : { key: "bot", label: "Bot koruması", level: isProd ? "bad" : "off", value: isProd ? "Kapalı" : "Geliştirme: kapalı", hint: "Cloudflare Turnstile anahtarlarını (NEXT_PUBLIC_TURNSTILE_SITE_KEY, TURNSTILE_SECRET_KEY) girin; yoksa botlar sahte randevu doldurabilir." },
+  );
+
+  // Yasal bilgiler (KVKK metinlerinde sirket bilgisi)
+  if (!legalConfigured()) {
+    checks.push({ key: "legal", label: "Yasal bilgiler", level: isProd ? "bad" : "off", value: "Şirket bilgileri girilmedi", hint: "LEGAL_COMPANY_NAME, LEGAL_ADDRESS ve LEGAL_EMAIL girin; aydınlatma metninde yer tutucu görünüyor." });
+  }
 
   // Uygulama adresi: sadece yanlissa gosterilir (musteri linkleri ve girisler bozulur)
   if (isProd && !e.APP_ORIGIN.startsWith("https://")) {

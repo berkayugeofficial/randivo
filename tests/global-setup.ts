@@ -6,6 +6,8 @@
 import { config } from "dotenv";
 import postgres from "postgres";
 
+let startedAt: Date | null = null;
+
 async function cleanTestSalons() {
   config({ path: ".env.local", quiet: true });
   const url = process.env.DATABASE_URL_ADMIN;
@@ -17,6 +19,9 @@ async function cleanTestSalons() {
       where exists (select 1 from users u where u.tenant_id = t.id and u.role = 'owner' and u.email::text like '%@test.local')`;
     await sql`delete from platform_invites where note like 'Test %'`;
     await sql`delete from system_logs where code like 'test.%'`;
+    await sql`delete from platform_admins where email::text like '%@test.local'`;
+    // Testlerin yonetici olmadan yazdigi denetim kayitlari (gercek yonetici islemlerinde admin_id hep dolu)
+    if (startedAt) await sql`delete from platform_audit where admin_id is null and created_at >= ${startedAt}`;
   } finally {
     await sql.end();
   }
@@ -24,6 +29,7 @@ async function cleanTestSalons() {
 
 export async function setup() {
   await cleanTestSalons();
+  startedAt = new Date(Date.now() - 1000);
 }
 
 export async function teardown() {

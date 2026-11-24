@@ -5,6 +5,8 @@ import { findPublicTenant, publicCatalog } from "@/lib/public-booking";
 import { directionsUrl } from "@/lib/salon-info";
 import { addDays, todayIn } from "@/lib/time";
 import { EmptyState } from "@/components/ui";
+import { LegalLinks } from "@/app/yasal/legal-page";
+import { BotCheck } from "@/components/bot-check";
 import { PublicBookingForm } from "./booking-form";
 
 export const dynamic = "force-dynamic";
@@ -61,10 +63,11 @@ export default async function PublicBookingPage({ params }: Props) {
           <EmptyState icon={Scissors} title="Şu an online randevu verilemiyor" description="Randevu için lütfen salonu arayın." />
         </div>
       ) : (
-        <PublicBookingForm slug={slug} services={services} staff={staff} days={days} today={today} />
+        <PublicBookingForm slug={slug} services={services} staff={staff} days={days} today={today} botCheck={<BotCheck />} />
       )}
 
       <p className="mt-8 text-center text-xs text-fg-3">Berber Randevu ile çalışır</p>
+      <LegalLinks className="mt-2" />
     </div>
   );
 }

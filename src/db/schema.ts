@@ -1,6 +1,6 @@
 // Drizzle tablo tanimlari. Asil kaynak db/migrations/*.sql dosyalaridir; bu dosya onlarla birebir eslesir.
 import {
-  pgTable, uuid, text, integer, smallint, boolean, timestamp, jsonb, bigint, pgEnum,
+  pgTable, uuid, text, integer, smallint, boolean, timestamp, jsonb, bigint, pgEnum, date,
 } from "drizzle-orm/pg-core";
 
 export const userRole = pgEnum("user_role", ["owner", "staff"]);
@@ -37,6 +37,10 @@ export const tenants = pgTable("tenants", {
   status: text("status").$type<TenantStatus>().notNull().default("active"),
   statusChangedAt: ts("status_changed_at"),
   statusNote: text("status_note"),
+  termsAcceptedAt: ts("terms_accepted_at"),
+  termsVersion: text("terms_version"),
+  /** Abonelik bu tarihe kadar odendi (YYYY-MM-DD); null: takip edilmiyor. Sadece yonetici degistirir. */
+  paidUntil: date("paid_until", { mode: "string" }),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 export type TenantStatus = "pending" | "active" | "suspended";

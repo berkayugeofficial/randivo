@@ -25,7 +25,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-export function PublicBookingForm({ slug, services, staff, days, today }: {
+export function PublicBookingForm({ slug, services, staff, days, today, botCheck }: {
+  /** Sunucuda hazirlanan bot kontrolu (Turnstile); anahtar yoksa null */
+  botCheck?: React.ReactNode;
   slug: string; services: Svc[]; staff: Staff[]; days: string[]; today: string;
 }) {
   const [serviceId, setServiceId] = useState(services.length === 1 ? services[0]!.id : "");
@@ -135,11 +137,14 @@ export function PublicBookingForm({ slug, services, staff, days, today }: {
             <input type="checkbox" name="consent" required className="mt-0.5 size-4 shrink-0 accent-[var(--brand)]" />
             <span>
               Adımın ve telefon numaramın randevumun oluşturulması, hatırlatılması ve gerektiğinde benimle iletişim kurulması için
-              salon tarafından işlenmesini kabul ediyorum.
+              salon tarafından işlenmesini kabul ediyorum.{" "}
+              <a href="/yasal/aydinlatma" target="_blank" rel="noopener" className="font-medium text-fg underline underline-offset-2">Aydınlatma metni</a>
             </span>
           </label>
         </div>
       </Step>
+
+      {botCheck}
 
       <div className="sticky bottom-[calc(12px+env(safe-area-inset-bottom))] z-10">
         <div className="card flex items-center justify-between gap-3 p-3 shadow-pop">

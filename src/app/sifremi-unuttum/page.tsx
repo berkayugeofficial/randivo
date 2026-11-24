@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { BotCheck } from "@/components/bot-check";
 import { AuthShell } from "@/components/auth-shell";
 import { forgotPasswordAction } from "../auth-actions";
 
@@ -20,6 +21,7 @@ export default async function ForgotPasswordPage() {
           <label className="label" htmlFor="email">E-posta</label>
           <input className="input" id="email" name="email" type="email" autoComplete="username" required maxLength={200} placeholder="ornek@salon.com" />
         </div>
+        <BotCheck />
         <SubmitButton className="btn btn-primary w-full">Sıfırlama bağlantısı gönder</SubmitButton>
       </ActionForm>
       <p className="hint mt-4">

@@ -1,0 +1,45 @@
+# Her push ve pull request'te: tip kontrolu + tum testler (gercek Postgres 17 ile).
+# Testlerin basarisiz oldugu kod main'e birlestirilmemeli.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: berber
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-admin-pass
+        ports: ["5440:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d berber" --health-interval 3s --health-timeout 3s --health-retries 20
+    env:
+      # Sadece CI icin gecici degerler (gercek gizli bilgi degildir)
+      DATABASE_URL_ADMIN: postgres://postgres:ci-admin-pass@127.0.0.1:5440/berber
+      APP_DB_PASSWORD: ci-app-pass
+      DATABASE_URL: postgres://app_user:ci-app-pass@127.0.0.1:5440/berber
+      APP_ORIGIN: http://localhost:3000
+      VAPID_SUBJECT: mailto:ci@example.com
+      VAPID_PRIVATE_KEY: ci-not-a-real-vapid-private-key-000000
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ci-not-a-real-vapid-public-key-0000000000
+      CRON_SECRET: ci-cron-secret-0000000000000000000000000000
+      LINK_SECRET: ci-link-secret-0000000000000000000000000000
+      APP_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      SMS_DRY_RUN: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run typecheck
+      - run: npm test

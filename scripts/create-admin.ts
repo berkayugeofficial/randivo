@@ -1,5 +1,7 @@
 // Yazilim yoneticisi hesabi olusturur ya da sifresini yeniler.
 //   npm run admin:create -- --email sen@ornek.com --name "Adin Soyadin"
+// Telefonu ve yedek kodlari kaybettiyseniz iki adimli girisi sifirlamak icin: --reset-2fa
+// (bir sonraki giriste yeniden kurulur)
 // Sifre ekranda gorunmeden sorulur (ya da ADMIN_PASSWORD ortam degiskeninden okunur).
 // Yonetici veritabani baglantisi (DATABASE_URL_ADMIN) ile calisir; uygulama bu islemi yapamaz.
 import { config } from "dotenv";
@@ -64,6 +66,11 @@ async function main() {
       returning (xmax = 0) as created`;
     // Sifre yenilendiyse acik oturumlar kapanir
     if (!r!.created) await sql`delete from platform_admin_sessions where admin_id = (select id from platform_admins where email = ${email})`;
+    if (process.argv.includes("--reset-2fa")) {
+      await sql`update platform_admins set totp_secret_enc = null, totp_enabled_at = null, totp_last_step = null where email = ${email}`;
+      await sql`delete from platform_admin_backup_codes where admin_id = (select id from platform_admins where email = ${email})`;
+      console.log("Iki adimli giris sifirlandi; ilk giriste yeniden kurulacak.");
+    }
     console.log(r!.created ? `Yonetici olusturuldu: ${email}` : `Yonetici sifresi yenilendi: ${email}`);
     console.log("Giris: /yonetici/giris");
   } finally {

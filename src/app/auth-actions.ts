@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db/client";
+import { eq } from "drizzle-orm";
+import { db, withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
+import { TERMS_VERSION } from "@/lib/legal";
 import { checkCredentials, createSession, destroySession, hashPassword, sha256 } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { sendEmailVerification } from "@/lib/email-verification";
@@ -14,6 +17,7 @@ import { clientIp, userAgent } from "@/lib/request";
 import { done, fail, formToObject, zPassword, zodErrors, type ActionResult } from "@/lib/action";
 import { pgCode } from "@/lib/booking";
 import { logEvent } from "@/lib/logger";
+import { verifyHuman } from "@/lib/turnstile";
 import { INVITE_RE } from "@/lib/invites";
 import { notifyAdminsNewSalon } from "@/lib/admin-notify";
 
@@ -26,6 +30,7 @@ export async function loginAction(_: ActionResult, fd: FormData): Promise<Action
   const parsed = loginSchema.safeParse(formToObject(fd));
   if (!parsed.success) return fail("E-posta veya şifre hatalı.");
   const ip = await clientIp();
+  if (!(await verifyHuman(fd, ip))) return fail("Robot doğrulaması tamamlanmadı. Kutucuğun yüklenmesini bekleyip tekrar deneyin.");
   const { email, password } = parsed.data;
   if (!(await limit("loginPerIp", ip)) || !(await limit("loginPerEmail", email))) {
     return fail("Çok fazla deneme yapıldı. 15 dakika sonra tekrar deneyin.");
@@ -49,6 +54,7 @@ const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
   password: zPassword,
   invite: z.string().regex(INVITE_RE, "Davet linki geçersiz"),
+  terms: z.literal("on", { message: "Kullanım koşullarını kabul etmelisiniz" }),
 });
 
 /**
@@ -58,6 +64,7 @@ const registerSchema = z.object({
 export async function registerAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const ip = await clientIp();
   if (!(await limit("registerPerIp", ip))) return fail("Çok fazla kayıt denemesi. Daha sonra tekrar deneyin.");
+  if (!(await verifyHuman(fd, ip))) return fail("Robot doğrulaması tamamlanmadı. Kutucuğun yüklenmesini bekleyip tekrar deneyin.");
   const parsed = registerSchema.safeParse(formToObject(fd));
   if (!parsed.success) {
     return parsed.error.issues.some((i) => i.path[0] === "invite")
@@ -79,6 +86,10 @@ export async function registerAction(_: ActionResult, fd: FormData): Promise<Act
     return fail("Kayıt oluşturulamadı.");
   }
   if (!ids) return fail("Kayıt oluşturulamadı.");
+  // Hangi kosul surumunu ne zaman kabul ettigi (KVKK veri isleme eki dahil)
+  await withTenant(ids.tenant_id, (tx) =>
+    tx.update(tenants).set({ termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }).where(eq(tenants.id, ids!.tenant_id)),
+  );
   await sendEmailVerification(ids.user_id).catch((err) => console.error("dogrulama e-postasi", (err as Error).message));
   after(() => notifyAdminsNewSalon({ salonName: d.salonName, ownerName: d.ownerName }).catch(() => {}));
   await createSession(ids.user_id, ids.tenant_id, { ip, userAgent: await userAgent() });
@@ -93,6 +104,7 @@ export async function forgotPasswordAction(_: ActionResult, fd: FormData): Promi
   if (!parsed.success) return fail("Geçerli bir e-posta girin.");
   const { email } = parsed.data;
   const ip = await clientIp();
+  if (!(await verifyHuman(fd, ip))) return fail("Robot doğrulaması tamamlanmadı. Kutucuğun yüklenmesini bekleyip tekrar deneyin.");
   // Ayni mesaj: e-postanin kayitli olup olmadigi disaridan anlasilamaz
   const sent = done("Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderdik. Gelen kutunuzu (ve gereksiz klasörünü) kontrol edin.");
   if (!(await limit("resetPerIp", ip))) return fail("Çok fazla istek yapıldı. Bir saat sonra tekrar deneyin.");

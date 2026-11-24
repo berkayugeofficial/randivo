@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ipFromHeaders } from "./lib/client-ip";
+import { ipAllowed, parseAllowList } from "./lib/ip-allow";
 
 const isProd = process.env.NODE_ENV === "production";
 const SESSION_COOKIE = isProd ? "__Host-sid" : "sid";
@@ -10,6 +12,14 @@ const SESSION_COOKIE = isProd ? "__Host-sid" : "sid";
  */
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  // Yonetici paneli IP kisiti (ADMIN_ALLOWED_IPS): izinli degilse panel hic yokmus gibi 404
+  if (pathname === "/yonetici" || pathname.startsWith("/yonetici/")) {
+    const allow = parseAllowList(process.env.ADMIN_ALLOWED_IPS);
+    if (allow.length && !ipAllowed(ipFromHeaders(req.headers), allow)) {
+      return new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain" } });
+    }
+  }
 
   if (pathname.startsWith("/panel") && !req.cookies.get(SESSION_COOKIE)) {
     const url = req.nextUrl.clone();
@@ -32,6 +42,8 @@ export function proxy(req: NextRequest) {
     `base-uri 'self'`,
     `form-action 'self'`,
     `frame-ancestors 'none'`,
+    // Bot korumasi (Cloudflare Turnstile) kutusu bir iframe icinde calisir
+    `frame-src https://challenges.cloudflare.com`,
     ...(isProd ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 

@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Check, Scissors } from "lucide-react";
 import salon from "@/assets/salon.jpg";
 import { AppPreview } from "./app-preview";
+import { LegalLinks } from "@/app/yasal/legal-page";
 
 const features = [
   "Online randevu sayfası",
@@ -79,6 +80,7 @@ export function AuthShell({ title, subtitle, children, footer }: {
           <p className="mt-1 mb-6 text-[15px] text-fg-3 lg:mt-1.5 lg:mb-8">{subtitle}</p>
           {children}
           <p className="mt-8 text-center text-sm text-fg-3">{footer}</p>
+          <LegalLinks className="mt-6" />
         </div>
       </main>
     </div>

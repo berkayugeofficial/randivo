@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, Hourglass, LogOut, MailWarning, PauseCircle, Plus, Scissors, Settings, Users } from "lucide-react";
+import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, CreditCard, Hourglass, LogOut, MailWarning, PauseCircle, Plus, Scissors, Settings, Users } from "lucide-react";
 import { requireUser, type SessionUser } from "@/lib/auth";
+import { billingState, fmtDay } from "@/lib/billing";
+import { todayIn } from "@/lib/time";
 import { logoutAction } from "../auth-actions";
 import { LiveRefresh } from "@/components/live-refresh";
 import { PushToggle } from "@/components/push-toggle";
@@ -97,6 +99,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             <span className="shrink-0 font-semibold underline-offset-4 hover:underline">Hesabım</span>
           </Link>
         )}
+        {owner && <PaymentBanner paidUntil={user.tenantPaidUntil} timezone={user.timezone} />}
         {children}
       </main>
 
@@ -148,6 +151,24 @@ function SalonLocked({ user }: { user: SessionUser }) {
           </form>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Sahibe abonelik hatirlatmasi: 7 gun kala ve gecikince (askiya alma yonetici kararidir) */
+function PaymentBanner({ paidUntil, timezone }: { paidUntil: string | null; timezone: string }) {
+  if (!paidUntil) return null;
+  const { state, days } = billingState(paidUntil, todayIn(timezone));
+  if (state !== "soon" && state !== "overdue") return null;
+  const day = fmtDay(paidUntil);
+  return (
+    <div className={`mb-4 flex items-center gap-2.5 rounded-xl px-4 py-3 text-[13px] ${state === "overdue" ? "bg-bad-soft text-bad" : "bg-warn-soft text-warn"}`}>
+      <CreditCard className="size-4 shrink-0" />
+      <span>
+        {state === "overdue"
+          ? <><b className="font-semibold">Abonelik ödemeniz {days} gün gecikti</b> ({day}). Hizmetin durmaması için lütfen ödeme yapın.</>
+          : <><b className="font-semibold">Abonelik ödemeniz {days === 0 ? "bugün" : `${days} gün sonra`} doluyor</b> ({day}).</>}
+      </span>
     </div>
   );
 }

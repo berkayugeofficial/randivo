@@ -12,6 +12,7 @@ import {
 import { limit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { logEvent } from "@/lib/logger";
+import { verifyHuman } from "@/lib/turnstile";
 import { hhmmToMinutes, isValidDay, zonedToUtc } from "@/lib/time";
 
 const zDay = z.string().refine(isValidDay, "Geçersiz tarih");
@@ -54,6 +55,7 @@ const bookSchema = z.object({
 
 export async function publicBookAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const ip = await clientIp();
+  if (!(await verifyHuman(fd, ip))) return fail("Robot doğrulaması tamamlanmadı. Kutucuğun yüklenmesini bekleyip tekrar deneyin.");
   const parsed = bookSchema.safeParse(formToObject(fd));
   if (!parsed.success) {
     const fe = zodErrors(parsed.error);

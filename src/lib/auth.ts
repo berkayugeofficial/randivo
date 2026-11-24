@@ -65,6 +65,8 @@ export type SessionUser = {
   /** Salon onaylanmadan (pending) ya da askidayken (suspended) panel kilitli */
   tenantStatus: TenantStatus;
   tenantStatusNote: string | null;
+  /** Abonelik bitis tarihi (YYYY-MM-DD); null: takip edilmiyor */
+  tenantPaidUntil: string | null;
 };
 
 /** Istek basina bir kez calisir (React cache). Gecersiz oturumda null. */
@@ -81,7 +83,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     const [row] = await tx
       .select({
         name: users.name, email: users.email, role: users.role, tenantName: tenants.name, timezone: tenants.timezone,
-        emailVerifiedAt: users.emailVerifiedAt, tenantStatus: tenants.status, tenantStatusNote: tenants.statusNote,
+        emailVerifiedAt: users.emailVerifiedAt, tenantStatus: tenants.status, tenantStatusNote: tenants.statusNote, tenantPaidUntil: tenants.paidUntil,
       })
       .from(users)
       .innerJoin(tenants, eq(tenants.id, users.tenantId))

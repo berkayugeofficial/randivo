@@ -17,6 +17,7 @@ export type PlatformTenant = {
   onlineBooking: boolean; smsEnabled: boolean; hasPhone: boolean; voiceEnabled: boolean;
   appts7d: number; upcoming: number; smsSent7d: number; smsFailed7d: number; lastLoginAt: Date | null;
   openCritical: number; openError: number; openWarning: number;
+  smsMonth: number; paidUntil: string | null; termsAcceptedAt: Date | null;
   health: SalonHealth;
 };
 
@@ -35,6 +36,9 @@ export async function loadTenants(): Promise<PlatformTenant[]> {
       appts7d: Number(r.appts_7d), upcoming: Number(r.upcoming), smsSent7d: Number(r.sms_sent_7d), smsFailed7d: Number(r.sms_failed_7d),
       lastLoginAt: d(r.last_login_at as string | null),
       openCritical: Number(r.open_critical), openError: Number(r.open_error), openWarning: Number(r.open_warning),
+      smsMonth: Number(r.sms_month ?? 0),
+      paidUntil: r.paid_until ? String(r.paid_until instanceof Date ? (r.paid_until as Date).toISOString().slice(0, 10) : r.paid_until).slice(0, 10) : null,
+      termsAcceptedAt: d(r.terms_accepted_at as string | null),
     };
     return { ...t, health: salonHealth(t, { smsReady }) };
   });
@@ -76,3 +80,5 @@ export async function loadOverview(): Promise<Overview> {
 
 export const fmtDateTime = (v: Date) =>
   new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Istanbul" }).format(v);
+
+export { addMonths, billingState, fmtDay } from "./billing";

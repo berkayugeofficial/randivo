@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { getAdmin } from "@/lib/admin-auth";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { BotCheck } from "@/components/bot-check";
 import { adminLoginAction } from "../actions";
 
 export const metadata = { title: "Giriş" };
@@ -26,6 +27,7 @@ export default async function AdminLoginPage() {
             <label className="label" htmlFor="password">Şifre</label>
             <input className="input" id="password" name="password" type="password" autoComplete="current-password" required maxLength={200} />
           </div>
+          <BotCheck />
           <SubmitButton className="btn btn-primary w-full">Giriş yap</SubmitButton>
         </ActionForm>
       </div>

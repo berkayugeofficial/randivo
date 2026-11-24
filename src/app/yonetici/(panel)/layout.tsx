@@ -38,6 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
                 { href: "/yonetici/salonlar", label: "Salonlar", badge: o?.tenants_pending, tone: "warn" },
                 { href: "/yonetici/davetler", label: "Davetler" },
                 { href: "/yonetici/hatalar", label: "Hatalar", badge: problems, tone: (o?.logs_critical ?? 0) > 0 ? "bad" : "warn" },
+                { href: "/yonetici/guvenlik", label: "Güvenlik" },
               ]}
             />
           </div>

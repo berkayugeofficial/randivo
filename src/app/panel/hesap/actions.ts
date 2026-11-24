@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
@@ -9,6 +10,8 @@ import { audit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth";
 import { sendEmailVerification } from "@/lib/email-verification";
 import { limit } from "@/lib/rate-limit";
+import { noticeMail, sendMail } from "@/lib/mail";
+import { pgCode } from "@/lib/booking";
 
 const PATH = "/panel/hesap";
 
@@ -69,3 +72,47 @@ export const resendVerificationAction = action({ account: true, schema: z.object
   await sendEmailVerification(user.userId);
   return done(`Doğrulama bağlantısı ${user.email} adresine gönderildi. Gelen kutunuzu (ve gereksiz klasörünü) kontrol edin.`);
 });
+
+/**
+ * E-posta degistirme: mevcut sifre sorulur (oturumu ele geciren biri adresi degistirip hesabi calamasin).
+ * Yeni adres dogrulanmamis olarak baslar ve dogrulama baglantisi gider; eski adrese bilgi e-postasi gider.
+ */
+export const changeEmailAction = action(
+  {
+    account: true,
+    schema: z.object({
+      email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
+      current: z.string().min(1, "Şifrenizi girin").max(200),
+    }),
+  },
+  async (user, d) => {
+    if (!(await limit("emailChangePerUser", user.userId))) return fail("Çok fazla deneme yapıldı. Bir saat sonra tekrar deneyin.");
+    if (d.email === user.email.toLowerCase()) return fail("Bu zaten kullandığınız adres.", { email: "Aynı adres" });
+    const [row] = await withTenant(user.tenantId, (tx) => tx.select({ hash: users.passwordHash }).from(users).where(eq(users.id, user.userId)));
+    if (!row || !(await verifyPassword(row.hash, d.current))) return fail("Şifre hatalı.", { current: "Şifre hatalı" });
+    try {
+      await withTenant(user.tenantId, async (tx) => {
+        await tx.update(users).set({ email: d.email, emailVerifiedAt: null }).where(eq(users.id, user.userId));
+        await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "auth.email_change", entity: "user", entityId: user.userId });
+      });
+    } catch (err) {
+      if (pgCode(err) === "23505") return fail("Bu e-posta başka bir hesapta kullanılıyor.", { email: "Kullanımda" });
+      throw err;
+    }
+    const old = user.email;
+    after(async () => {
+      await sendEmailVerification(user.userId).catch(() => {});
+      await sendMail(noticeMail({
+        to: old,
+        name: user.name,
+        subject: "E-posta adresiniz değiştirildi",
+        paragraphs: [
+          `Berber Randevu hesabınızın e-posta adresi ${d.email} olarak değiştirildi.`,
+          "Bu değişikliği siz yapmadıysanız hemen bizimle iletişime geçin.",
+        ],
+      })).catch(() => {});
+    });
+    revalidatePath(PATH);
+    return done(`Adresiniz değişti. ${d.email} adresine gelen bağlantıyla doğrulayın; girişte artık bu adresi kullanın.`);
+  },
+);

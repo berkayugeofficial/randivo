@@ -1,22 +1,26 @@
-import { and, asc, count, eq, gt, gte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, sql } from "drizzle-orm";
 import { smsConfigured } from "@/lib/sms";
 import { bookingLink } from "@/lib/booking-link";
 import { SmsTiming } from "@/components/sms-timing";
 import {
-  BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, Download, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
+  Ban, BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, Download, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
 } from "lucide-react";
 import { CopyButton } from "@/components/copy-button";
 import { schedulerHealth, type SchedulerHealth } from "@/lib/reminders";
 import { withTenant } from "@/db/client";
-import { appointments, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { appointments, blockedPhones, customers, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { requireOwner } from "@/lib/auth";
 import { env, voiceRemindersEnabled } from "@/lib/env";
 import { addDays, formatDayLong, localDay, minutesToHHMM, todayIn, zonedToUtc } from "@/lib/time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PhoneInput } from "@/components/phone-input";
+import { formatTrPhone } from "@/lib/phone-format";
+import { salonImages } from "@/lib/salon-images";
+import { SalonImagesEditor } from "./salon-images";
 import { Avatar, Badge, PageHeader, Section, tl } from "@/components/ui";
 import {
-  addServiceAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
-  revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveOnlineBookingAction, saveReminderSettingsAction, saveSmsSettingsAction, toggleStaffAction,
+  addBlockedPhoneAction, addServiceAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
+  removeBlockedPhoneAction, revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveOnlineBookingAction, saveReminderSettingsAction, saveSmsSettingsAction, toggleStaffAction,
   updateSalonAction, updateServiceAction,
 } from "./actions";
 
@@ -30,6 +34,7 @@ const TABS = [
   { id: "hizmetler", label: "Hizmetler" },
   { id: "berberler", label: "Berberler" },
   { id: "kapali", label: "Kapalı günler" },
+  { id: "engelli", label: "Engelli numaralar" },
   { id: "asistan", label: "Sesli asistan" },
   { id: "hatirlatma", label: "Hatırlatma" },
   { id: "hesaplar", label: "Hesaplar" },
@@ -44,6 +49,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     services: await tx.select().from(services).orderBy(asc(services.name)),
     staff: await tx.select().from(staff).orderBy(asc(staff.createdAt)),
     hours: await tx.select().from(workingHours),
+    blocked: await tx
+      .select({ phone: blockedPhones.phone, note: blockedPhones.note, createdAt: blockedPhones.createdAt, name: customers.name })
+      .from(blockedPhones)
+      .leftJoin(customers, eq(customers.phone, blockedPhones.phone))
+      .orderBy(desc(blockedPhones.createdAt)),
     timeOff: await tx.select().from(timeOff).where(gt(timeOff.endsAt, new Date())).orderBy(asc(timeOff.startsAt)),
     users: await tx.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(asc(users.createdAt)),
     smsThisMonth: (await tx
@@ -51,7 +61,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       .from(appointments)
       .where(and(eq(appointments.smsStatus, "sent"), gte(appointments.smsLastAt, sql`date_trunc('month', now())`))))[0]?.n ?? 0,
   }));
-  const scheduler = await schedulerHealth().catch(() => null);
+  const [scheduler, images] = await Promise.all([schedulerHealth().catch(() => null), salonImages(data.tenant.slug)]);
   const bookingUrl = `${env().APP_ORIGIN}/s/${data.tenant.slug}`;
   const aiCalls = voiceRemindersEnabled();
   const smsReady = smsConfigured();
@@ -92,7 +102,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <div className="space-y-5">
         {/* ---------------- Salon ---------------- */}
-        <Section id="salon" icon={Store} title="Salon bilgileri" description="Ad, adres ve müşterilerin aradığı numara. Sesli asistan bu numaraya bağlanır.">
+        <Section id="salon" icon={Store} title="Salon bilgileri" description="Ad, fotoğraflar, adres ve müşterilerin aradığı numara. Sesli asistan bu numaraya bağlanır.">
+          <div className="mb-5 border-b border-line pb-5">
+            <SalonImagesEditor cover={images.cover} logo={images.logo} />
+          </div>
           <ActionForm action={updateSalonAction} className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="label" htmlFor="name">Salon adı</label>
@@ -100,7 +113,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </div>
             <div>
               <label className="label" htmlFor="phoneNumber">Sanal numara</label>
-              <input className="input tabular" id="phoneNumber" name="phoneNumber" type="tel" defaultValue={data.tenant.phoneNumber ?? ""} placeholder="+90 850 123 45 67" maxLength={32} />
+              <PhoneInput id="phoneNumber" name="phoneNumber" defaultValue={data.tenant.phoneNumber} placeholder="(850) xxx xx xx" />
             </div>
             <div>
               <label className="label" htmlFor="slotStepMin">Randevu aralığı</label>
@@ -330,6 +343,43 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <input className="input" name="reason" maxLength={200} placeholder="Bayram tatili" />
             </div>
             <div className="col-span-2"><SubmitButton className="btn btn-secondary"><Plus className="size-4" />Kapalı gün ekle</SubmitButton></div>
+          </ActionForm>
+        </Section>
+
+        {/* ---------------- Engelli numaralar ---------------- */}
+        <Section id="engelli" icon={Ban} title="Engelli numaralar"
+          description="Bu numaralar online sayfadan ve telefon asistanından randevu alamaz. Panelden siz yine de randevu verebilirsiniz.">
+          {data.blocked.length === 0 ? (
+            <p className="-mt-1 mb-4 text-sm text-fg-3">Engellenmiş numara yok.</p>
+          ) : (
+            <ul className="-mt-1 mb-4 space-y-2">
+              {data.blocked.map((b) => (
+                <li key={b.phone} className="flex items-center gap-3 rounded-xl border border-line px-3.5 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium">
+                      <span className="tabular">{b.phone.startsWith("+90") ? `+90 ${formatTrPhone(b.phone)}` : b.phone}</span>
+                      {b.name && <span className="text-fg-3"> · {b.name}</span>}
+                    </p>
+                    <p className="truncate text-xs text-fg-3">{b.note ? `${b.note} · ` : ""}{formatDayLong(localDay(b.createdAt, tz), tz)}</p>
+                  </div>
+                  <ActionForm action={removeBlockedPhoneAction} confirm="Bu numaranın engeli kaldırılsın mı?" quiet>
+                    <input type="hidden" name="phone" value={b.phone} />
+                    <button className="btn btn-secondary btn-sm" type="submit">Kaldır</button>
+                  </ActionForm>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ActionForm action={addBlockedPhoneAction} resetOnSuccess className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="blockPhone">Telefon</label>
+              <PhoneInput id="blockPhone" name="phone" required autoComplete="off" />
+            </div>
+            <div>
+              <label className="label" htmlFor="blockNote">Sebep <span className="font-normal text-fg-3">(sadece siz görürsünüz)</span></label>
+              <input className="input" id="blockNote" name="note" maxLength={200} placeholder="3 kez gelmedi" />
+            </div>
+            <div className="sm:col-span-2"><SubmitButton className="btn btn-secondary"><Ban className="size-4" />Numarayı engelle</SubmitButton></div>
           </ActionForm>
         </Section>
 

@@ -221,6 +221,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
     }
   } catch (err) {
     if (err instanceof BookingError) {
+      if (err.code === "blocked") return "HATA: bu numaraya salon randevu vermiyor. Randevu olusturma; musteriye kibarca telefonla randevu verilemedigini, salonla yuz yuze gorusmesini soyle. Sebep belirtme.";
       if (err.code === "name_required") return "HATA: bu numara kayitli degil; musterinin adini sorup customer_name ile tekrar cagir.";
       return err.code === "slot_taken" || err.code === "outside_hours"
         ? "Bu saat artik uygun degil. check_availability ile yeniden bos saatleri sorgulayip musteriye baska saat onerin."

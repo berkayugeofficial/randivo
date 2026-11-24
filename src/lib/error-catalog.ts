@@ -99,7 +99,7 @@ export const ERROR_CATALOG = {
     impact: "Şifre sıfırlama ve e-posta doğrulama e-postaları gitmiyor.",
     fix: [
       "Resend hesabı açın ve alan adınızı doğrulayın.",
-      "Sunucu ortam değişkenlerine RESEND_API_KEY ve MAIL_FROM (ör. Berber Randevu <no-reply@alanadiniz.com>) ekleyin.",
+      "Sunucu ortam değişkenlerine RESEND_API_KEY ve MAIL_FROM (ör. Randivo <no-reply@alanadiniz.com>) ekleyin.",
       "Uygulamayı yeniden başlatın.",
     ],
   },

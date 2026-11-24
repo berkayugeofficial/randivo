@@ -107,7 +107,7 @@ export const changeEmailAction = action(
         name: user.name,
         subject: "E-posta adresiniz değiştirildi",
         paragraphs: [
-          `Berber Randevu hesabınızın e-posta adresi ${d.email} olarak değiştirildi.`,
+          `Randivo hesabınızın e-posta adresi ${d.email} olarak değiştirildi.`,
           "Bu değişikliği siz yapmadıysanız hemen bizimle iletişime geçin.",
         ],
       })).catch(() => {});

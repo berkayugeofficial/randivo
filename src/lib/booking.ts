@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
-import { appointments, customers, services, staff, tenants, timeOff, workingHours } from "@/db/schema";
+import { appointments, blockedPhones, customers, services, staff, tenants, timeOff, workingHours } from "@/db/schema";
 import { computeSlots, type Slot } from "./availability";
 import { outcomeButtons } from "./appointment-status";
 import { addDays, formatDayLong, formatTime, localDay, weekdayOf, zonedToUtc } from "./time";
@@ -11,9 +11,15 @@ import { maskPhone } from "./phone";
 import { sameName } from "./names";
 
 export class BookingError extends Error {
-  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past" | "name_required" | "not_allowed", message: string) {
+  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past" | "name_required" | "not_allowed" | "blocked", message: string) {
     super(message);
   }
+}
+
+/** Numara bu salonda engelli mi (RLS: sadece aktif salonun listesi gorunur) */
+export async function isPhoneBlocked(tx: Tx, phone: string): Promise<boolean> {
+  const [row] = await tx.select({ phone: blockedPhones.phone }).from(blockedPhones).where(eq(blockedPhones.phone, phone));
+  return !!row;
 }
 
 export async function getTenantSettings(tx: Tx, tenantId: string) {
@@ -96,6 +102,10 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
     const [svc] = await tx.select().from(services).where(and(eq(services.id, input.serviceId), eq(services.active, true)));
     if (!svc) throw new BookingError("not_found", "Hizmet bulunamadı");
     if (input.startsAt.getTime() < Date.now() - 5 * 60_000) throw new BookingError("in_past", "Geçmiş bir saate randevu verilemez");
+    // Salonun engelledigi numara: online ve telefon asistanindan randevu alamaz (panelden salon kendisi verebilir)
+    if (input.source !== "panel" && (await isPhoneBlocked(tx, input.customerPhone))) {
+      throw new BookingError("blocked", "Bu numarayla randevu alınamıyor. Lütfen salonla iletişime geçin.");
+    }
 
     let staffId = input.staffId;
     if (input.enforceHours || !staffId) {

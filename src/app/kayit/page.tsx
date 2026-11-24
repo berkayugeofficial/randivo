@@ -12,7 +12,7 @@ export default async function RegisterInfoPage() {
   return (
     <AuthShell
       title="Salon hesabı davetle açılır"
-      subtitle="Berber Randevu'yu kullanmak için size özel bir davet linki gönderiyoruz."
+      subtitle="Randivo'yu kullanmak için size özel bir davet linki gönderiyoruz."
       footer={<>Hesabınız var mı? <Link href="/giris" className="font-semibold text-fg underline-offset-4 hover:underline">Giriş yapın</Link></>}
     >
       <div className="flex gap-3 rounded-xl bg-surface-2 p-4 text-[14px] text-fg-2">

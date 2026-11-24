@@ -6,10 +6,10 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Berber Randevu", template: "%s · Berber Randevu" },
+  title: { default: "Randivo", template: "%s · Randivo" },
   description: "Berber salonları için randevu yönetimi ve sesli asistan",
-  applicationName: "Berber Randevu",
-  appleWebApp: { capable: true, title: "Berber", statusBarStyle: "default" },
+  applicationName: "Randivo",
+  appleWebApp: { capable: true, title: "Randivo", statusBarStyle: "default" },
   robots: { index: false, follow: false },
 };
 

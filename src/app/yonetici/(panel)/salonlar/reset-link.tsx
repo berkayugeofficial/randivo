@@ -9,7 +9,7 @@ import { ownerResetLinkAction, type LinkResult } from "../../actions";
 export function OwnerResetLink({ tenantId }: { tenantId: string }) {
   const [state, action] = useActionState<LinkResult, FormData>(ownerResetLinkAction, null);
   if (state?.ok) {
-    const text = `Merhaba ${state.to.split(" ")[0]}, Berber Randevu şifrenizi bu linkten yenileyebilirsiniz (1 saat geçerli): ${state.link}`;
+    const text = `Merhaba ${state.to.split(" ")[0]}, Randivo şifrenizi bu linkten yenileyebilirsiniz (1 saat geçerli): ${state.link}`;
     return (
       <div className="rounded-xl bg-surface-2 p-3">
         <p className="text-[13px] font-medium">Şifre sıfırlama linki ({state.to}) · 1 saat geçerli, tek kullanımlık</p>

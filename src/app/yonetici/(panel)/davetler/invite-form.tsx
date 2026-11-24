@@ -9,7 +9,7 @@ import { createInviteAction, type InviteResult } from "../../actions";
 export function InviteForm() {
   const [state, action] = useActionState<InviteResult, FormData>(createInviteAction, null);
   const waText = state?.ok
-    ? `Merhaba, Berber Randevu salon hesabınızı bu linkten oluşturabilirsiniz: ${state.link}`
+    ? `Merhaba, Randivo salon hesabınızı bu linkten oluşturabilirsiniz: ${state.link}`
     : "";
   return (
     <div>

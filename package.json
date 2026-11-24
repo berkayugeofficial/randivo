@@ -15,7 +15,8 @@
     "reminders": "tsx scripts/reminder-worker.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "db:backup": "tsx scripts/backup.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:backup-decrypt": "tsx scripts/backup-decrypt.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
@@ -28,6 +29,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
+    "sharp": "^0.35.5",
     "web-push": "^4.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"

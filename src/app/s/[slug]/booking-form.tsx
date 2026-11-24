@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
 import { Clock } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PhoneInput } from "@/components/phone-input";
 import { DayStrip, TimeGrid, dayLabel } from "@/components/slot-picker";
 import { Avatar } from "@/components/ui";
 import { publicBookAction, publicSlotsAction } from "./actions";
@@ -126,8 +127,7 @@ export function PublicBookingForm({ slug, services, staff, days, today, botCheck
           </div>
           <div>
             <label className="label" htmlFor="customerPhone">Cep telefonu</label>
-            <input id="customerPhone" name="customerPhone" type="tel" inputMode="tel" className="input tabular" required maxLength={32}
-              placeholder="0532 123 45 67" autoComplete="tel" />
+            <PhoneInput id="customerPhone" name="customerPhone" required autoComplete="tel-national" />
           </div>
           <div className="sm:col-span-2">
             <label className="label" htmlFor="notes">Not <span className="font-normal text-fg-3">(isteğe bağlı)</span></label>

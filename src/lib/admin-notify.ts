@@ -17,7 +17,7 @@ export async function notifyAdminsCritical(p: { code: string; title: string; mes
       name: a.name,
       subject: `Kritik hata: ${p.title}`,
       paragraphs: [
-        `Berber Randevu'da kritik bir hata görüldü: ${p.title}.`,
+        `Randivo'da kritik bir hata görüldü: ${p.title}.`,
         `Mesaj: ${p.message}`,
         "Çözüm adımları yönetici panelinde, Hatalar sayfasında.",
       ],

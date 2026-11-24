@@ -163,3 +163,12 @@ export const auditLogs = pgTable("audit_logs", {
   meta: jsonb("meta").notNull().default({}),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/** Salonun engelledigi numaralar (0013): online ve telefon asistanindan randevu alamaz */
+export const blockedPhones = pgTable("blocked_phones", {
+  tenantId: uuid("tenant_id").notNull(),
+  phone: text("phone").notNull(),
+  note: text("note"),
+  createdBy: uuid("created_by"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

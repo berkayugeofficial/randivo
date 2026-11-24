@@ -3,7 +3,7 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Berber Randevu", body: "Yeni bildirim", url: "/panel" };
+  let data = { title: "Randivo", body: "Yeni bildirim", url: "/panel" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {
@@ -14,7 +14,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(String(data.title).slice(0, 100), {
       body: String(data.body).slice(0, 300),
-      icon: "/icon.svg",
+      icon: "/icon-192.png",
       badge: "/icon.svg",
       tag: data.tag,
       data: { url },

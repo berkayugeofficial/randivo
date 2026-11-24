@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, lt } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { appointments, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { appointments, blockedPhones, customers, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { action, done, fail, zName, zOptText, zPassword, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { hashPassword, sha256 } from "@/lib/auth";
@@ -12,7 +12,7 @@ import { BookingError, pgCode } from "@/lib/booking";
 import { encryptSecret } from "@/lib/crypto";
 import { env } from "@/lib/env";
 import { sendEmailVerification } from "@/lib/email-verification";
-import { normalizePhone } from "@/lib/phone";
+import { maskPhone, normalizePhone } from "@/lib/phone";
 import { addDays, hhmmToMinutes, isValidDay, zonedToUtc } from "@/lib/time";
 
 const PATH = "/panel/yonetim";
@@ -208,6 +208,45 @@ export const deleteTimeOffAction = action({ owner: true, schema: z.object({ id: 
   revalidatePath(PATH);
   return done("Silindi");
 });
+
+// ---------------- Engellenen numaralar ----------------
+export const addBlockedPhoneAction = action(
+  { owner: true, schema: z.object({ phone: z.string().trim().max(32), note: zOptText(200) }) },
+  async (user, d) => {
+    const phone = normalizePhone(d.phone);
+    if (!phone) return fail("Telefon numarası geçersiz", { phone: "Örnek: (532) 123 45 67" });
+    const upcoming = await withTenant(user.tenantId, async (tx) => {
+      await tx
+        .insert(blockedPhones)
+        .values({ tenantId: user.tenantId, phone, note: d.note, createdBy: user.userId })
+        .onConflictDoUpdate({ target: [blockedPhones.tenantId, blockedPhones.phone], set: { note: d.note } });
+      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "blocked.add", entity: "blocked_phone", meta: { phone: maskPhone(phone) } });
+      // Engel yeni randevulari durdurur; mevcut bekleyen randevular kendiliginden iptal edilmez
+      const [r] = await tx
+        .select({ n: count() })
+        .from(appointments)
+        .innerJoin(customers, eq(customers.id, appointments.customerId))
+        .where(and(eq(customers.phone, phone), eq(appointments.status, "booked"), gt(appointments.startsAt, new Date())));
+      return r?.n ?? 0;
+    });
+    revalidatePath(PATH);
+    return upcoming
+      ? done(`Numara engellendi. Dikkat: bu numaranın ${upcoming} bekleyen randevusu var; isterseniz takvimden iptal edin.`)
+      : done("Numara engellendi");
+  },
+);
+
+export const removeBlockedPhoneAction = action(
+  { owner: true, schema: z.object({ phone: z.string().regex(/^\+[1-9]\d{7,14}$/) }) },
+  async (user, d) => {
+    await withTenant(user.tenantId, async (tx) => {
+      await tx.delete(blockedPhones).where(eq(blockedPhones.phone, d.phone));
+      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "blocked.remove", entity: "blocked_phone", meta: { phone: maskPhone(d.phone) } });
+    });
+    revalidatePath(PATH);
+    return done("Engel kaldırıldı");
+  },
+);
 
 // ---------------- Sesli asistan ----------------
 export const rotateVoiceKeyAction = action({ owner: true, schema: z.object({}) }, async (user) => {

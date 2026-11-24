@@ -7,7 +7,8 @@
 // pg_dump bilgisayarda yoksa yerel Docker veritabanindan alinir (docker compose exec db pg_dump).
 import { config } from "dotenv";
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { createCipheriv, randomBytes } from "node:crypto";
+import { createWriteStream, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
@@ -63,6 +64,26 @@ async function main() {
   const old = readdirSync(dir).filter((f) => /^berber-\d{8}-\d{4}\.sql\.gz$/.test(f)).sort().reverse().slice(keep);
   for (const f of old) unlinkSync(path.join(dir, f));
   console.log(`Yedek alindi: ${file} (${(size / 1024).toFixed(0)} KB). Saklanan: en fazla ${keep}.`);
+
+  // Bilgisayar disinda saklanacak SIFRELI kopya (or. OneDrive klasoru). Disk bozulursa veri buradan geri gelir.
+  const copyDir = process.env.BACKUP_COPY_DIR;
+  if (copyDir) {
+    const key = Buffer.from(process.env.BACKUP_ENCRYPTION_KEY ?? "", "base64");
+    if (key.length !== 32) throw new Error("BACKUP_COPY_DIR icin 32 baytlik BACKUP_ENCRYPTION_KEY gerekli (base64)");
+    mkdirSync(copyDir, { recursive: true });
+    const out = path.join(copyDir, `${path.basename(file)}.enc`);
+    writeFileSync(out, encryptBackup(readFileSync(file), key), { mode: 0o600 });
+    const oldCopies = readdirSync(copyDir).filter((f) => /^berber-\d{8}-\d{4}\.sql\.gz\.enc$/.test(f)).sort().reverse().slice(keep);
+    for (const f of oldCopies) unlinkSync(path.join(copyDir, f));
+    console.log(`Sifreli kopya: ${out}`);
+  }
+}
+
+/** Bicim: "RNDV1" + 12 bayt IV + sifreli veri + 16 bayt GCM etiketi. Cozmek icin: npm run db:backup-decrypt */
+function encryptBackup(data: Buffer, key: Buffer): Buffer {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, iv);
+  return Buffer.concat([Buffer.from("RNDV1"), iv, c.update(data), c.final(), c.getAuthTag()]);
 }
 
 main().catch((err) => {

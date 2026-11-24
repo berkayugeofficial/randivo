@@ -24,6 +24,9 @@ export const LIMITS = {
   voiceBookPerCaller: [5, 60 * 60],
   pushSubscribePerUser: [10, 60 * 60],
   importPerUser: [120, 60 * 60],
+  // Salon kapak/logo yukleme (her yukleme sunucuda goruntu isler)
+  imageUploadPerUser: [30, 60 * 60],
+  publicImagePerIp: [600, 60],
   resetPerIp: [10, 60 * 60],
   resetPerEmail: [3, 60 * 60],
   resetConsumePerIp: [20, 60 * 60],

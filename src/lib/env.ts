@@ -25,7 +25,7 @@ const schema = z.object({
   LINK_SECRET: z.string().min(32).optional(),
   // E-posta (sifre sifirlama). Yoksa gelistirmede e-postalar konsola yazilir.
   RESEND_API_KEY: z.string().min(10).optional(),
-  MAIL_FROM: z.string().min(3).optional(), // or. "Berber Randevu <no-reply@alanadiniz.com>"
+  MAIL_FROM: z.string().min(3).optional(), // or. "Randivo <no-reply@alanadiniz.com>"
   // Istemci IP'sinin okunacagi guvenilir baslik (or. Cloudflare: cf-connecting-ip). Bkz. src/lib/client-ip.ts
   CLIENT_IP_HEADER: z.string().regex(/^[a-z0-9-]{1,64}$/i).optional(),
   // Yonetici paneline sadece bu IP'lerden girilebilir (virgulle; IPv4 CIDR olabilir). Bossa kisit yok.

@@ -45,12 +45,12 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 export function verifyEmailMail(p: { to: string; name: string; link: string; hours: number }): Mail {
   const first = p.name.trim().split(/\s+/)[0] ?? p.name;
   const text =
-    `Merhaba ${first},\n\nBerber Randevu hesabınızdaki e-posta adresini doğrulamak için bağlantıyı açın:\n\n` +
+    `Merhaba ${first},\n\nRandivo hesabınızdaki e-posta adresini doğrulamak için bağlantıyı açın:\n\n` +
     `${p.link}\n\nBağlantı ${p.hours} saat geçerlidir. Doğrulanmış adres, şifrenizi unutursanız hesabınıza geri dönebilmeniz içindir.\n` +
     `Bu hesabı siz açmadıysanız bu e-postayı yok sayabilirsiniz.`;
   const html = `<!doctype html><html lang="tr"><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#16171a;line-height:1.5">
 <p>Merhaba ${esc(first)},</p>
-<p>Berber Randevu hesabınızdaki e-posta adresini doğrulayın.</p>
+<p>Randivo hesabınızdaki e-posta adresini doğrulayın.</p>
 <p><a href="${esc(p.link)}" style="display:inline-block;background:#16171a;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">E-postamı doğrula</a></p>
 <p style="color:#5b5e66;font-size:14px">Bağlantı ${p.hours} saat geçerlidir. Doğrulanmış adres, şifrenizi unutursanız hesabınıza geri dönebilmeniz içindir.
 Bu hesabı siz açmadıysanız bu e-postayı yok sayabilirsiniz.</p>
@@ -61,12 +61,12 @@ Bu hesabı siz açmadıysanız bu e-postayı yok sayabilirsiniz.</p>
 export function passwordResetMail(p: { to: string; name: string; link: string; minutes: number }): Mail {
   const first = p.name.trim().split(/\s+/)[0] ?? p.name;
   const text =
-    `Merhaba ${first},\n\nBerber Randevu hesabınız için şifre sıfırlama isteği aldık. Yeni şifre belirlemek için bağlantıyı açın:\n\n` +
+    `Merhaba ${first},\n\nRandivo hesabınız için şifre sıfırlama isteği aldık. Yeni şifre belirlemek için bağlantıyı açın:\n\n` +
     `${p.link}\n\nBağlantı ${p.minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.\n` +
     `Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.`;
   const html = `<!doctype html><html lang="tr"><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#16171a;line-height:1.5">
 <p>Merhaba ${esc(first)},</p>
-<p>Berber Randevu hesabınız için şifre sıfırlama isteği aldık.</p>
+<p>Randivo hesabınız için şifre sıfırlama isteği aldık.</p>
 <p><a href="${esc(p.link)}" style="display:inline-block;background:#16171a;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">Yeni şifre belirle</a></p>
 <p style="color:#5b5e66;font-size:14px">Bağlantı ${p.minutes} dakika geçerlidir ve yalnızca bir kez kullanılabilir.
 Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.</p>

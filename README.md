@@ -1,4 +1,4 @@
-# Berber Randevu
+# Randivo
 
 Berber salonları için çok kiracılı (multi-tenant) randevu sistemi. Telefondan uygulama gibi kullanılır (PWA),
 yeni randevular berberin telefonuna anlık bildirim olarak gider, sanal numarayı arayan müşterilerle bir
@@ -123,3 +123,14 @@ src/app/api/          events (SSE), push/subscribe, voice/tools
 tests/                birim ve veritabanı güvenlik testleri
 docs/sesli-asistan.md sesli AI kurulum rehberi, araç tanımları ve sistem talimatı
 ```
+
+## Bu bilgisayardan canlı yayın (Cloudflare Tunnel)
+
+Sunucu kiralanana kadar uygulama bu bilgisayardan `randivo.tr` adresinde yayınlanır. Geliştirme klasöründen ayrı bir
+klasör (`C:\Randivo`) ve ayrı bir veritabanı (port 5441) kullanılır; geliştirme verisi canlıya karışmaz.
+
+- Yayınlamak / güncellemek: `powershell -ExecutionPolicy Bypass -File scripts\deploy-local.ps1` (kopyalar, migration, derleme, yeniden başlatma).
+- Canlı ayarlar: `C:\Randivo\.env.local` (Turnstile anahtarları burada; değiştirince deploy'u tekrar çalıştırın).
+- Oturum açılınca "Randivo - Canli" görevi veritabanını, uygulamayı (127.0.0.1:3200), hatırlatma zamanlayıcısını ve tüneli başlatır; kapanan parçayı yeniden açar. Loglar: `C:\Randivo\logs`.
+- Bilgisayar uykuya geçmemeli ve Docker Desktop oturum açılınca başlamalı.
+- Yedek: "Randivo - Gunluk Yedek" görevi (`C:\Randivo` içinden kurulur, `scripts\install-backup-task.ps1`) her gece canlı veritabanını `C:\Randivo\backups` klasörüne alır; `BACKUP_COPY_DIR` + `BACKUP_ENCRYPTION_KEY` tanımlıysa AES-256 ile şifreli bir kopyasını oraya da yazar (OneDrive klasörü → bulut). Açmak için: `npm run db:backup-decrypt -- <dosya.enc>`. Anahtarın bir kopyası şifre yöneticisinde durmalı.

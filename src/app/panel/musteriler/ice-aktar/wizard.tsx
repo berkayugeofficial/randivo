@@ -1,9 +1,9 @@
 "use client";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import {
-  ArrowLeft, CircleAlert, CircleCheck, ClipboardPaste, FileSpreadsheet, FileUp, LoaderCircle, Search, ShieldCheck, Upload,
+  ArrowLeft, BookUser, CircleAlert, CircleCheck, ClipboardPaste, FileSpreadsheet, FileUp, LoaderCircle, Search, ShieldCheck, Upload,
 } from "lucide-react";
 import {
   detectMapping, MAX_FILE_BYTES, parseSource, parseText, tableToContacts, type Mapping, type ParsedSource, type RawContact,
@@ -16,6 +16,14 @@ type Filter = "all" | "new" | "existing" | "problem";
 
 const ACCEPT = ".csv,.tsv,.txt,.vcf,.vcard,.json,.xlsx,.xlsm,.xls,.xlsb,.ods,.fods,.numbers,text/csv,text/vcard,text/plain,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet";
 const PAGE = 100;
+
+// Tarayicinin rehber secici API'si (Android Chrome). iPhone Safari web sitelerine rehber erisimi vermez.
+type PickedContact = { name?: string[]; tel?: string[] };
+type ContactsApi = { select: (props: string[], opts: { multiple: boolean }) => Promise<PickedContact[]> };
+const contactsApi = (): ContactsApi | null =>
+  typeof navigator !== "undefined" && "contacts" in navigator && "ContactsManager" in window
+    ? (navigator as unknown as { contacts: ContactsApi }).contacts
+    : null;
 
 const fold = (s: string) => s.toLocaleLowerCase("tr").replace(/\s+/g, " ").trim();
 const colName = (i: number) => String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : "");
@@ -37,6 +45,29 @@ export function ImportWizard() {
   const [result, setResult] = useState<{ inserted: number; updated: number; skipped: number } | null>(null);
   const [drag, setDrag] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const [device, setDevice] = useState<"picker" | "ios" | "other">("other");
+
+  useEffect(() => {
+    if (contactsApi()) setDevice("picker");
+    else if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) setDevice("ios");
+  }, []);
+
+  /* ---------- 1a) Telefon rehberinden tek dokunusla (Android) ---------- */
+  async function pickContacts() {
+    const api = contactsApi();
+    if (!api) return;
+    setError(null);
+    try {
+      const picked = await api.select(["name", "tel"], { multiple: true });
+      if (!picked.length) return; // kullanici vazgecti
+      setFileName("Telefon rehberi");
+      setBuffer(null);
+      setSource(null);
+      void buildEntries(picked.map((c, i) => ({ name: (c.name?.[0] ?? "").trim(), phones: c.tel ?? [], ref: `Rehber ${i + 1}` })));
+    } catch {
+      setError("Rehber açılamadı. Dosya yükleyerek devam edebilirsiniz.");
+    }
+  }
 
   /* ---------- 1) Dosya / metin ---------- */
   async function loadFile(file: File) {
@@ -201,6 +232,25 @@ export function ImportWizard() {
       {/* ---------------- 1. Kaynak secimi ---------------- */}
       {step === "pick" && (
         <>
+          {device === "picker" && (
+            <button type="button" onClick={() => void pickContacts()} disabled={!!busy}
+              className="card flex w-full items-center gap-4 p-4 text-left transition hover:border-brand sm:p-5">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-brand-soft text-brand"><BookUser className="size-6" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">Telefon rehberinden seç</span>
+                <span className="block text-sm text-fg-3">Rehberiniz açılır; müşterilerinizi işaretleyin ya da &quot;Tümünü seç&quot; deyin.</span>
+              </span>
+            </button>
+          )}
+          {device === "ios" && (
+            <div className="card flex items-start gap-3 p-4 text-sm sm:p-5">
+              <BookUser className="mt-0.5 size-5 shrink-0 text-fg-3" />
+              <p className="text-fg-2">
+                iPhone, web sitelerinin rehbere doğrudan erişmesine izin vermiyor. Rehberinizi 1 dakikada dosya olarak alıp aşağıya yükleyebilirsiniz:
+                <b> Kişiler → Listeler → &quot;Tüm Kişiler&quot;e uzun basın → Dışa Aktar</b>, ardından &quot;Dosya yükle&quot;den bu dosyayı seçin.
+              </p>
+            </div>
+          )}
           <div className="flex rounded-xl bg-surface-2 p-1 text-sm font-medium" role="tablist">
             {[["file", "Dosya yükle", FileUp], ["text", "Metin yapıştır", ClipboardPaste]].map(([k, label, Icon]) => {
               const I = Icon as typeof FileUp;

@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Clock, LoaderCircle, UserCheck } from "lucide-react";
+import { Ban, Clock, LoaderCircle, UserCheck } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PhoneInput, formatTrPhone } from "@/components/phone-input";
 import { DayStrip, ManualTime, Step, TimeGrid, addDays, dayLabel } from "@/components/slot-picker";
 import { Avatar } from "@/components/ui";
 import { createAppointmentAction, getSlotsAction } from "../../actions";
-import { lookupCustomerAction, searchCustomersAction, type CustomerHit } from "../../musteriler/actions";
+import { blockedInfoAction, lookupCustomerAction, searchCustomersAction, type CustomerHit } from "../../musteriler/actions";
 
 /** +905321234567 -> 0532 123 45 67 (Turkiye cep); digerleri oldugu gibi */
 const localPhone = (p: string) =>
@@ -20,6 +21,7 @@ function CustomerFields() {
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [known, setKnown] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<{ note: string | null } | null>(null);
   const [field, setField] = useState<"phone" | "name" | null>(null); // listenin acik oldugu alan
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<CustomerHit[]>([]);
@@ -42,6 +44,14 @@ function CustomerFields() {
     return () => clearTimeout(t);
   }, [query, field]);
 
+  // Engelli numara uyarisi (randevu yine verilebilir; salon bilerek karar verir)
+  useEffect(() => {
+    setBlocked(null);
+    if (phone.replace(/\D/g, "").length < 10) return;
+    const t = setTimeout(async () => setBlocked(await blockedInfoAction(phone).catch(() => null)), 300);
+    return () => clearTimeout(t);
+  }, [phone]);
+
   // Tam numara elle yazildiysa (listeden secilmeden) kayitli musteriyi tani
   useEffect(() => {
     const digits = phone.replace(/\D/g, "");
@@ -54,7 +64,7 @@ function CustomerFields() {
   }, [phone, known]);
 
   function pick(h: CustomerHit) {
-    setPhone(localPhone(h.phone));
+    setPhone(formatTrPhone(h.phone));
     setName(h.name);
     setKnown(h.name);
     setField(null);
@@ -122,10 +132,15 @@ function CustomerFields() {
     <>
       <div className="relative">
         <label className="label" htmlFor="customerPhone">Telefon</label>
-        <input id="customerPhone" name="customerPhone" type="tel" inputMode="tel" className="input tabular" required maxLength={32}
-          placeholder="0532 123 45 67" value={phone} onChange={(e) => onType("phone", e.target.value)} {...comboProps("phone")} />
+        <PhoneInput id="customerPhone" name="customerPhone" required
+          value={phone} onValueChange={(v) => onType("phone", v)} {...comboProps("phone")} />
         {list("phone")}
         {known && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ok"><UserCheck className="size-3.5" />Kayıtlı müşteri: {known}</p>}
+        {blocked && (
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-bad">
+            <Ban className="size-3.5 shrink-0" />Bu numara engelli{blocked.note ? `: ${blocked.note}` : ""}. Online ve telefondan randevu alamaz.
+          </p>
+        )}
       </div>
       <div className="relative">
         <label className="label" htmlFor="customerName">Ad soyad</label>

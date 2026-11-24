@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { ArrowLeft, Phone, PhoneCall, Trash2 } from "lucide-react";
 import { withTenant } from "@/db/client";
+import { PhoneInput } from "@/components/phone-input";
 import { appointments, customers, services, staff } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { formatTime } from "@/lib/time";
@@ -78,7 +79,11 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             </div>
             <div>
               <label className="label" htmlFor="phone">Telefon</label>
-              <input className="input tabular" id="phone" name="phone" type="tel" defaultValue={c.phone} required maxLength={32} />
+              {c.phone.startsWith("+90") ? (
+                <PhoneInput id="phone" name="phone" defaultValue={c.phone} required />
+              ) : (
+                <input className="input tabular" id="phone" name="phone" type="tel" defaultValue={c.phone} required maxLength={32} />
+              )}
             </div>
             <div>
               <label className="label" htmlFor="notes">Not</label>

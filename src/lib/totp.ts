@@ -67,7 +67,7 @@ export function verifyTotp(secret: string, code: string, now = Date.now()): numb
   return null;
 }
 
-export const otpauthUri = (secret: string, account: string, issuer = "Berber Randevu Yönetim") =>
+export const otpauthUri = (secret: string, account: string, issuer = "Randivo Yönetim") =>
   `otpauth://totp/${encodeURIComponent(`${issuer}:${account}`)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=${STEP_SECONDS}`;
 
 // ---------------- Yedek kodlar ----------------

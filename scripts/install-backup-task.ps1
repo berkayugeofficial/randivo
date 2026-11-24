@@ -1,8 +1,8 @@
 # Bu bilgisayarda her gun 03:00'te veritabani yedegi alan Windows gorevini kurar (yeniden calistirmak gunceller).
 #   powershell -ExecutionPolicy Bypass -File scripts\install-backup-task.ps1
 # Bilgisayar o saatte kapali/uykudaysa, acildiginda ilk firsatta calisir.
-# Kaldirmak icin: Unregister-ScheduledTask -TaskName "Berber Randevu - Gunluk Yedek" -Confirm:$false
-$name = "Berber Randevu - Gunluk Yedek"
+# Kaldirmak icin: Unregister-ScheduledTask -TaskName "Randivo - Gunluk Yedek" -Confirm:$false
+$name = "Randivo - Gunluk Yedek"
 $script = Join-Path $PSScriptRoot "backup-task.ps1"
 
 $action = New-ScheduledTaskAction -Execute "powershell.exe" `
@@ -12,5 +12,5 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit
   -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
 
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
-  -Description "Berber Randevu veritabaninin gunluk yedegi (backups klasoru, son 14 yedek). Docker veritabani acik olmali." -Force | Out-Null
+  -Description "Randivo veritabaninin gunluk yedegi (backups klasoru + BACKUP_COPY_DIR varsa sifreli kopya, son 14). Canli klasorden (C:/Randivo) kurulmali." -Force | Out-Null
 Write-Output "Gorev kuruldu: $name (her gun 03:00)"

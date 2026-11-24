@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { appointments, customers } from "@/db/schema";
+import { appointments, blockedPhones, customers } from "@/db/schema";
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { requireActiveOwner, requireActiveUser } from "@/lib/auth";
@@ -162,6 +162,19 @@ export async function lookupCustomerAction(rawPhone: string): Promise<{ name: st
   if (!phone) return null;
   const [row] = await withTenant(user.tenantId, (tx) =>
     tx.select({ name: customers.name, phone: customers.phone }).from(customers).where(eq(customers.phone, phone)),
+  );
+  return row ?? null;
+}
+
+/** Panelden randevu verirken uyari icin: numara bu salonda engelli mi (sebebiyle) */
+export async function blockedInfoAction(rawPhone: string): Promise<{ note: string | null } | null> {
+  const user = await requireActiveUser();
+  if (typeof rawPhone !== "string" || rawPhone.length > 32) return null;
+  if (!(await limit("mutationPerUser", user.userId))) return null;
+  const phone = normalizePhone(rawPhone);
+  if (!phone) return null;
+  const [row] = await withTenant(user.tenantId, (tx) =>
+    tx.select({ note: blockedPhones.note }).from(blockedPhones).where(eq(blockedPhones.phone, phone)),
   );
   return row ?? null;
 }

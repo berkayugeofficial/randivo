@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { Check, Scissors } from "lucide-react";
+import { Check } from "lucide-react";
 import salon from "@/assets/salon.jpg";
 import { AppPreview } from "./app-preview";
 import { LegalLinks } from "@/app/yasal/legal-page";
@@ -14,10 +14,9 @@ const features = [
 function Logo() {
   return (
     <div className="flex items-center gap-2.5 lg:gap-3">
-      <span className="flex size-9 items-center justify-center rounded-[11px] bg-white text-[#0e0f12] lg:size-10 lg:rounded-xl">
-        <Scissors className="size-[18px] lg:size-5" />
-      </span>
-      <span className="text-base font-semibold lg:text-lg">Berber Randevu</span>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icon-192.png" alt="" width={40} height={40} className="size-9 rounded-[11px] ring-1 ring-white/30 lg:size-10 lg:rounded-xl" />
+      <span className="text-base font-semibold lg:text-lg">Randivo</span>
     </div>
   );
 }
@@ -66,7 +65,7 @@ export function AuthShell({ title, subtitle, children, footer }: {
                   </li>
                 ))}
               </ul>
-              <p className="mt-10 text-xs text-white/55">© {new Date().getFullYear()} Berber Randevu</p>
+              <p className="mt-10 text-xs text-white/55">© {new Date().getFullYear()} Randivo</p>
             </div>
             <AppPreview className="mb-6 hidden xl:block" />
           </div>

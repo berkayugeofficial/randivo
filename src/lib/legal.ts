@@ -12,7 +12,7 @@ export function legalInfo() {
     address: v("LEGAL_ADDRESS", "[Şirket adresi]"),
     email: v("LEGAL_EMAIL", "[kvkk@alanadiniz.com]"),
     mersis: v("LEGAL_MERSIS", "[MERSİS no]"),
-    brand: "Berber Randevu",
+    brand: "Randivo",
     updated: "24 Kasım 2026",
   };
 }

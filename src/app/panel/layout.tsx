@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, CreditCard, Hourglass, LogOut, MailWarning, PauseCircle, Plus, Scissors, Settings, Users } from "lucide-react";
+import { eq } from "drizzle-orm";
+import { withTenant } from "@/db/client";
+import { tenants } from "@/db/schema";
 import { requireUser, type SessionUser } from "@/lib/auth";
+import { salonImages } from "@/lib/salon-images";
 import { billingState, fmtDay } from "@/lib/billing";
 import { todayIn } from "@/lib/time";
 import { logoutAction } from "../auth-actions";
@@ -9,11 +13,23 @@ import { PushToggle } from "@/components/push-toggle";
 import { SideLink, TabLink } from "@/components/nav-link";
 import { Avatar } from "@/components/ui";
 
+/** Salon logosu; yoksa makas simgesi */
+function SalonMark({ logo, className, icon }: { logo?: string; className: string; icon: string }) {
+  return logo ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={logo} alt="" className={`${className} shrink-0 border border-line bg-white object-contain p-0.5`} />
+  ) : (
+    <span className={`${className} flex shrink-0 items-center justify-center bg-ink text-ink-fg`}><Scissors className={icon} /></span>
+  );
+}
+
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   if (user.tenantStatus !== "active") return <SalonLocked user={user} />;
   const owner = user.role === "owner";
   const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+  const [t] = await withTenant(user.tenantId, (tx) => tx.select({ slug: tenants.slug }).from(tenants).where(eq(tenants.id, user.tenantId)));
+  const logo = t ? (await salonImages(t.slug)).logo?.url : undefined;
 
   const nav = [
     { href: "/panel", label: "Takvim", icon: <CalendarDays /> },
@@ -32,9 +48,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       {/* ---------- Masaustu yan menu ---------- */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-bg px-3 py-4 lg:flex">
         <Link href="/panel" className="mb-6 flex items-center gap-2.5 px-2">
-          <span className="flex size-9 items-center justify-center rounded-xl bg-ink text-ink-fg">
-            <Scissors className="size-[18px]" />
-          </span>
+          <SalonMark logo={logo} className="size-9 rounded-xl" icon="size-[18px]" />
           <span className="min-w-0">
             <span className="block truncate text-[15px] font-semibold">{user.tenantName}</span>
             <span className="block text-xs text-fg-3">Randevu paneli</span>
@@ -71,9 +85,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       {/* ---------- Mobil ust cubuk ---------- */}
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:hidden">
         <Link href="/panel" className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-ink text-ink-fg">
-            <Scissors className="size-4" />
-          </span>
+          <SalonMark logo={logo} className="size-8 rounded-lg" icon="size-4" />
           <span className="truncate text-[15px] font-semibold">{user.tenantName}</span>
         </Link>
         <div className="flex items-center">

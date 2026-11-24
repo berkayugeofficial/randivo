@@ -33,7 +33,7 @@ export function AppPreview({ className = "" }: { className?: string }) {
         <div className="flex items-center justify-between px-4 pt-[22px] pb-2.5">
           <div className="flex items-center gap-2">
             <span className="flex size-6 items-center justify-center rounded-[7px] bg-[#121315] text-white"><Scissors className="size-3" /></span>
-            <span className="text-xs font-semibold">Demo Berber</span>
+            <span className="text-xs font-semibold">Randivo</span>
           </div>
           <BellRing className="size-[15px] text-[#52514e]" />
         </div>

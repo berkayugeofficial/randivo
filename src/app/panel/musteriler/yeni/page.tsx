@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { PhoneInput } from "@/components/phone-input";
 import { PageHeader } from "@/components/ui";
 import { createCustomerAction } from "../actions";
 
@@ -22,7 +23,7 @@ export default async function NewCustomerPage() {
         </div>
         <div>
           <label className="label" htmlFor="phone">Telefon</label>
-          <input className="input tabular" id="phone" name="phone" type="tel" inputMode="tel" required maxLength={32} placeholder="0532 123 45 67" autoComplete="off" />
+          <PhoneInput id="phone" name="phone" required autoComplete="off" />
         </div>
         <div>
           <label className="label" htmlFor="notes">Not <span className="font-normal text-fg-3">(isteğe bağlı)</span></label>

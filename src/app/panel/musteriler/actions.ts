@@ -164,6 +164,52 @@ export async function lookupCustomerAction(rawPhone: string): Promise<{ name: st
   return row ?? null;
 }
 
+/** Turkce karakterleri ve buyuk/kucuk harfi yok sayarak arama icin sadelestirir (Şükrü -> sukru) */
+const TR_FROM = "ÇĞİIÖŞÜçğıöşüÂâÎîÛû";
+const TR_TO = "cgiiosucgiosuaaiiuu";
+function foldTr(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    const i = TR_FROM.indexOf(ch);
+    out += i >= 0 ? TR_TO[i] : ch;
+  }
+  return out.toLowerCase();
+}
+
+export type CustomerHit = { id: string; name: string; phone: string };
+
+/**
+ * Yeni randevu formu icin musteri arama: isim (Turkce karakter duyarsiz) ya da telefon numarasinin bir kismi.
+ * Ismi aranan kelimeyle baslayanlar once gelir. En fazla 8 sonuc.
+ */
+export async function searchCustomersAction(raw: string): Promise<CustomerHit[]> {
+  const user = await requireUser();
+  if (typeof raw !== "string") return [];
+  const q = raw.trim().slice(0, 60);
+  const digits = q.replace(/\D/g, "").replace(/^0/, "");
+  const isPhone = /^[\d\s+()-]+$/.test(q);
+  if (isPhone ? digits.length < 3 : q.length < 2) return [];
+  if (!(await limit("mutationPerUser", user.userId))) return [];
+
+  // LIKE ozel karakterlerini kacir (kullanici girdisi kalip olarak yorumlanmasin)
+  const folded = foldTr(q).replace(/[\\%_]/g, (c) => "\\" + c);
+  const nameExpr = sql`lower(translate(${customers.name}, ${TR_FROM}, ${TR_TO}))`;
+  return withTenant(user.tenantId, (tx) =>
+    tx
+      .select({ id: customers.id, name: customers.name, phone: customers.phone })
+      .from(customers)
+      .where(and(
+        sql`${customers.phone} not like '+99%'`, // KVKK ile anonimlestirilmis kayitlar
+        isPhone ? sql`${customers.phone} like ${"%" + digits + "%"}` : sql`${nameExpr} like ${"%" + folded + "%"}`,
+      ))
+      .orderBy(
+        isPhone ? customers.phone : sql`case when ${nameExpr} like ${folded + "%"} then 0 when ${nameExpr} like ${"% " + folded + "%"} then 1 else 2 end`,
+        customers.name,
+      )
+      .limit(8),
+  );
+}
+
 /** Musteri hatirlatma aramasi istemiyorsa (veya tekrar istiyorsa) */
 export const setReminderOptOutAction = action(
   { schema: z.object({ id: zUuid, optOut: z.enum(["1", "0"]) }) },

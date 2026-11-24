@@ -5,35 +5,132 @@ import { Clock, LoaderCircle, Moon, Sun, Sunset, UserCheck } from "lucide-react"
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar } from "@/components/ui";
 import { createAppointmentAction, getSlotsAction } from "../../actions";
-import { lookupCustomerAction } from "../../musteriler/actions";
+import { lookupCustomerAction, searchCustomersAction, type CustomerHit } from "../../musteriler/actions";
 
-/** Telefon once: numara kayitliysa isim otomatik dolar */
+/** +905321234567 -> 0532 123 45 67 (Turkiye cep); digerleri oldugu gibi */
+const localPhone = (p: string) =>
+  /^\+90\d{10}$/.test(p) ? `0${p.slice(3, 6)} ${p.slice(6, 9)} ${p.slice(9, 11)} ${p.slice(11)}` : p;
+
+/**
+ * Musteri alanlari: telefona ya da isme yazmaya baslayinca kayitli (ice aktarilan) musteriler listelenir;
+ * birini secince isim ve telefon birlikte dolar. Kayitli olmayan musteri icin elle yazilmaya devam edilir.
+ */
 function CustomerFields() {
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [known, setKnown] = useState<string | null>(null);
+  const [field, setField] = useState<"phone" | "name" | null>(null); // listenin acik oldugu alan
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<CustomerHit[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [hi, setHi] = useState(0);
+
+  // Yazdikca ara (kisa gecikmeyle)
+  useEffect(() => {
+    if (!field) return;
+    const q = query.trim();
+    const enough = /^[\d\s+()-]+$/.test(q) ? q.replace(/\D/g, "").length >= 3 : q.length >= 2;
+    if (!enough) { setHits([]); setSearching(false); return; }
+    setSearching(true);
+    const t = setTimeout(async () => {
+      const r = await searchCustomersAction(q).catch(() => [] as CustomerHit[]);
+      setHits(r);
+      setHi(0);
+      setSearching(false);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [query, field]);
+
+  // Tam numara elle yazildiysa (listeden secilmeden) kayitli musteriyi tani
   useEffect(() => {
     const digits = phone.replace(/\D/g, "");
-    if (digits.length < 10) { setKnown(null); return; }
+    if (digits.length < 10 || known) return;
     const t = setTimeout(async () => {
       const r = await lookupCustomerAction(phone).catch(() => null);
-      setKnown(r?.name ?? null);
-      if (r && !name) setName(r.name);
-    }, 350);
+      if (r) { setKnown(r.name); setName((n) => n || r.name); }
+    }, 400);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phone]);
+  }, [phone, known]);
+
+  function pick(h: CustomerHit) {
+    setPhone(localPhone(h.phone));
+    setName(h.name);
+    setKnown(h.name);
+    setField(null);
+    setHits([]);
+  }
+
+  function onType(which: "phone" | "name", v: string) {
+    if (which === "phone") setPhone(v); else setName(v);
+    setKnown(null);
+    setField(which);
+    setQuery(v);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (!field || hits.length === 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((i) => (i + 1) % hits.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((i) => (i - 1 + hits.length) % hits.length); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(hits[hi]!); }
+    else if (e.key === "Escape") { setField(null); }
+  }
+
+  const open = (which: "phone" | "name") => field === which && (hits.length > 0 || searching);
+  const list = (which: "phone" | "name") =>
+    open(which) && (
+      <ul
+        id={`${which}-hits`}
+        role="listbox"
+        className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 overflow-auto rounded-xl border border-line bg-surface p-1 shadow-pop"
+      >
+        {hits.length === 0 ? (
+          <li className="flex items-center gap-2 px-3 py-2.5 text-[13px] text-fg-3"><LoaderCircle className="size-3.5 animate-spin" />Aranıyor…</li>
+        ) : hits.map((h, i) => (
+          <li
+            key={h.id}
+            id={`${which}-hit-${i}`}
+            role="option"
+            aria-selected={i === hi}
+            // mousedown: input odagini kaybetmeden sec
+            onMouseDown={(e) => { e.preventDefault(); pick(h); }}
+            onMouseEnter={() => setHi(i)}
+            className={clsx("flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2", i === hi && "bg-surface-2")}
+          >
+            <Avatar name={h.name} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{h.name}</span>
+              <span className="tabular block text-xs text-fg-3">{localPhone(h.phone)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+
+  const comboProps = (which: "phone" | "name") => ({
+    role: "combobox" as const,
+    "aria-expanded": open(which),
+    "aria-controls": `${which}-hits`,
+    "aria-autocomplete": "list" as const,
+    "aria-activedescendant": open(which) && hits.length ? `${which}-hit-${hi}` : undefined,
+    onKeyDown,
+    onBlur: () => setField((f) => (f === which ? null : f)),
+    autoComplete: "off",
+  });
+
   return (
     <>
-      <div>
+      <div className="relative">
         <label className="label" htmlFor="customerPhone">Telefon</label>
         <input id="customerPhone" name="customerPhone" type="tel" inputMode="tel" className="input tabular" required maxLength={32}
-          placeholder="0532 123 45 67" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          placeholder="0532 123 45 67" value={phone} onChange={(e) => onType("phone", e.target.value)} {...comboProps("phone")} />
+        {list("phone")}
         {known && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ok"><UserCheck className="size-3.5" />Kayıtlı müşteri: {known}</p>}
       </div>
-      <div>
+      <div className="relative">
         <label className="label" htmlFor="customerName">Ad soyad</label>
-        <input id="customerName" name="customerName" className="input" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+        <input id="customerName" name="customerName" className="input" required maxLength={120}
+          placeholder="İsim yazın, kayıtlı müşteriler listelenir" value={name} onChange={(e) => onType("name", e.target.value)} {...comboProps("name")} />
+        {list("name")}
       </div>
     </>
   );

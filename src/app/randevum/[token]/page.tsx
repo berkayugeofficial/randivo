@@ -71,7 +71,7 @@ export default async function ManageBookingPage({ params, searchParams }: {
         {b.salonPhone && (
           <a href={`tel:${b.salonPhone}`} className="btn btn-secondary"><Phone className="size-4" />Salonu ara</a>
         )}
-        <Link href={`/s/${b.salonSlug}`} className="btn btn-secondary">Yeni randevu al</Link>
+        {b.onlineBooking && <Link href={`/s/${b.salonSlug}`} className="btn btn-secondary">Yeni randevu al</Link>}
       </div>
 
       {b.status === "booked" && !isNew && (

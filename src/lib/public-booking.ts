@@ -103,6 +103,8 @@ export type ManagedBooking = {
   id: string; tenantId: string; salonName: string; salonSlug: string; salonPhone: string | null; timezone: string;
   startsAt: Date; endsAt: Date; status: "booked" | "completed" | "cancelled" | "no_show";
   serviceName: string; staffName: string; priceCents: number; canCancel: boolean; confirmed: boolean;
+  /** Salon online randevu aliyor mu ("Yeni randevu al" sadece o zaman gosterilir) */
+  onlineBooking: boolean;
 };
 
 /** Token -> randevu + salon. Iki tur baglanti: online randevuda verilen rastgele token ve SMS/WhatsApp'taki imzali token. */
@@ -130,7 +132,7 @@ export async function findManagedBooking(token: string, now = new Date()): Promi
         id: appointments.id, startsAt: appointments.startsAt, endsAt: appointments.endsAt, status: appointments.status,
         priceCents: appointments.priceCents, serviceName: services.name, staffName: staff.name,
         salonName: tenants.name, salonSlug: tenants.slug, salonPhone: tenants.phoneNumber, timezone: tenants.timezone,
-        confirmedAt: appointments.confirmedAt,
+        confirmedAt: appointments.confirmedAt, onlineBooking: tenants.onlineBookingEnabled,
       })
       .from(appointments)
       .innerJoin(services, eq(services.id, appointments.serviceId))

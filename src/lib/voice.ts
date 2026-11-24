@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff, workingHours } from "@/db/schema";
@@ -43,7 +43,8 @@ export const toolSchemas = {
   get_salon_info: z.object({}).passthrough(),
   check_availability: z.object({ date: str(20), service: str(120), staff: z.string().trim().max(120).optional() }),
   book_appointment: z.object({
-    date: str(20), time: str(5), service: str(120), customer_name: str(120),
+    date: str(20), time: str(5), service: str(120),
+    customer_name: z.string().trim().max(120).optional().transform((v) => v || undefined),
     customer_phone: z.string().trim().max(32).optional(), staff: z.string().trim().max(120).optional(),
   }),
   find_appointments: z.object({}).passthrough(),
@@ -110,7 +111,8 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
           `Calisma saatleri: ${open.join("; ")}.`,
           `Odeme salonda nakit yapilir.`,
           ctx.callerPhone ? `Arayan numara: ${ctx.callerPhone}.` : `Arayan numara gizli; randevu icin telefon numarasi sorulmali.`,
-        ].join("\n");
+          await callerLine(ctx),
+        ].filter(Boolean).join("\n");
       }
 
       case "check_availability": {
@@ -163,7 +165,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         }
         const appt = await createAppointment(ctx.tenantId, {
           serviceId: svc.id, staffId, startsAt: zonedToUtc(day, min, tz),
-          customerName: args.customer_name!, customerPhone: phone, source: "voice", enforceHours: true,
+          customerName: args.customer_name ?? null, customerPhone: phone, source: "voice", enforceHours: true,
         });
         return `TAMAM: Randevu olusturuldu. ${formatDayLong(day, tz)} saat ${formatTime(appt.startsAt, tz)}, ${appt.serviceName}, berber ${appt.staffName}. Randevu no: ${appt.id.slice(0, 8)}.`;
       }
@@ -195,6 +197,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
     }
   } catch (err) {
     if (err instanceof BookingError) {
+      if (err.code === "name_required") return "HATA: bu numara kayitli degil; musterinin adini sorup customer_name ile tekrar cagir.";
       return err.code === "slot_taken" || err.code === "outside_hours"
         ? "Bu saat artik uygun degil. check_availability ile yeniden bos saatleri sorgulayip musteriye baska saat onerin."
         : `Islem yapilamadi: ${err.message}.`;
@@ -206,6 +209,33 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
 
 function pickMsg(kind: string, options: { name: string }[]) {
   return `HATA: ${kind} anlasilamadi. Secenekler: ${options.map((o) => o.name).join(", ") || "yok"}. Musteriye sorun.`;
+}
+
+/**
+ * Arayan kayitli musteriyse asistana adini ve son ziyaretini bildirir;
+ * boylece musteriyi adiyla karsilar ve ismini tekrar sormaz.
+ */
+async function callerLine(ctx: VoiceCtx): Promise<string | null> {
+  if (!ctx.callerPhone) return null;
+  const row = await withTenant(ctx.tenantId, async (tx) => {
+    const [c] = await tx.select({ id: customers.id, name: customers.name }).from(customers).where(eq(customers.phone, ctx.callerPhone!));
+    if (!c) return null;
+    const [last] = await tx
+      .select({ startsAt: appointments.startsAt, service: services.name })
+      .from(appointments)
+      .innerJoin(services, eq(services.id, appointments.serviceId))
+      .where(and(eq(appointments.customerId, c.id), eq(appointments.status, "completed")))
+      .orderBy(desc(appointments.startsAt))
+      .limit(1);
+    return { name: c.name, last };
+  });
+  if (!row) return "Arayan yeni bir musteri (kayitli degil); randevu icin adini sor.";
+  const tz = (await catalog(ctx.tenantId)).tenant.timezone;
+  return [
+    `Arayan KAYITLI musteri: ${row.name}. Ona adiyla hitap et (or. "${row.name.split(" ")[0]} Bey/Hanim") ve adini tekrar sorma;`,
+    `book_appointment cagrisinda customer_name bos birakilabilir. Baska biri adina aliyorsa o kisinin adini customer_name olarak gonder.`,
+    row.last ? `Son ziyareti: ${formatDayLong(localDay(row.last.startsAt, tz), tz)}, ${row.last.service}.` : "",
+  ].join(" ").trim();
 }
 
 /** Arayan numara: platformdan gelen ham deger -> E.164 ya da null (gizli numara) */

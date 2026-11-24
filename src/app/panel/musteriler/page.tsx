@@ -1,5 +1,6 @@
-import { desc, eq, ilike, or, sql } from "drizzle-orm";
-import { Phone, Search, Users } from "lucide-react";
+import Link from "next/link";
+import { and, desc, eq, ilike, notLike, or, sql } from "drizzle-orm";
+import { Phone, Search, Upload, UserPlus, Users } from "lucide-react";
 import { withTenant } from "@/db/client";
 import { appointments, customers } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -26,18 +27,30 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
       })
       .from(customers)
       .leftJoin(appointments, eq(appointments.customerId, customers.id))
-      .where(q ? or(ilike(customers.name, pattern), digits.length >= 3 ? ilike(customers.phone, `%${digits}%`) : undefined) : undefined)
+      .where(and(
+        notLike(customers.phone, "+99%"), // KVKK ile anonimlestirilmis kayitlar listelenmez
+        q ? or(ilike(customers.name, pattern), digits.length >= 3 ? ilike(customers.phone, `%${digits}%`) : undefined) : undefined,
+      ))
       .groupBy(customers.id)
       .orderBy(sql`max(${appointments.startsAt}) desc nulls last`, desc(customers.createdAt))
       .limit(100),
-    total: (await tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(customers))[0]?.n ?? 0,
+    total: (await tx.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(customers).where(notLike(customers.phone, "+99%")))[0]?.n ?? 0,
   }));
 
   const fmtDate = (d: Date) => new Intl.DateTimeFormat("tr-TR", { day: "numeric", month: "short", year: "numeric", timeZone: user.timezone }).format(d);
 
   return (
     <div>
-      <PageHeader title="Müşteriler" description={`${total} kayıtlı müşteri`} />
+      <PageHeader
+        title="Müşteriler"
+        description={`${total.toLocaleString("tr-TR")} kayıtlı müşteri`}
+        actions={
+          <>
+            {owner && <Link href="/panel/musteriler/ice-aktar" className="btn btn-secondary btn-sm"><Upload className="size-4" />İçe aktar</Link>}
+            <Link href="/panel/musteriler/yeni" className="btn btn-primary btn-sm"><UserPlus className="size-4" />Yeni müşteri</Link>
+          </>
+        }
+      />
       <form role="search" className="relative mb-4">
         <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" />
         <input name="q" defaultValue={q} className="input pl-10" placeholder="İsim veya telefon ile ara" maxLength={60} aria-label="Müşteri ara" />
@@ -48,14 +61,15 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
           <EmptyState
             icon={Users}
             title={q ? "Sonuç bulunamadı" : "Henüz müşteri yok"}
-            description={q ? "Farklı bir isim veya numara deneyin." : "İlk randevuyla birlikte müşteri kaydı otomatik oluşur."}
+            description={q ? "Farklı bir isim veya numara deneyin." : "Rehberinizi veya Excel listenizi içe aktarabilir ya da ilk randevuyla otomatik oluşmasını bekleyebilirsiniz."}
+            action={!q && owner ? <Link href="/panel/musteriler/ice-aktar" className="btn btn-primary btn-sm"><Upload className="size-4" />Listeyi içe aktar</Link> : undefined}
           />
         ) : (
           <ul className="divide-y divide-line">
             {rows.map((c) => (
-              <li key={c.id} className="flex items-center gap-3 px-4 py-3">
+              <li key={c.id} className="flex items-center gap-3 px-4 py-3 transition hover:bg-surface-2">
                 <Avatar name={c.name} size={40} />
-                <div className="min-w-0 flex-1">
+                <Link href={`/panel/musteriler/${c.id}`} className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate font-medium">{c.name}</p>
                     {c.noShow > 0 && <Badge tone="warn">{c.noShow} kez gelmedi</Badge>}
@@ -65,7 +79,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                     {owner && c.spent > 0 && <> · {tl(c.spent)}</>}
                     {c.last && <> · son {fmtDate(c.last)}</>}
                   </p>
-                </div>
+                </Link>
                 <a href={`tel:${c.phone}`} className="icon-btn border border-line" aria-label={`${c.name} ara`} title={c.phone}>
                   <Phone className="size-4" />
                 </a>

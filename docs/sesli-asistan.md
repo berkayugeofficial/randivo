@@ -61,11 +61,11 @@ Uygulama iki istek biçimini destekler:
 
   { "name": "book_appointment",
     "description": "Randevuyu olusturur. Sadece musteri saati ve bilgileri ONAYLADIKTAN sonra cagir.",
-    "parameters": { "type": "object", "required": ["date", "time", "service", "customer_name"], "properties": {
+    "parameters": { "type": "object", "required": ["date", "time", "service"], "properties": {
       "date":           { "type": "string", "description": "YYYY-MM-DD" },
       "time":           { "type": "string", "description": "SS:DD, or. 14:30" },
       "service":        { "type": "string" },
-      "customer_name":  { "type": "string" },
+      "customer_name":  { "type": "string", "description": "Arayan kayitli musteriyse bos birakilabilir; baskasi adina randevuysa o kisinin adi" },
       "customer_phone": { "type": "string", "description": "Sadece arayan numara gizliyse ya da musteri baska numara verirse" },
       "staff":          { "type": "string" } } } },
 
@@ -93,6 +93,8 @@ Kurallar:
 - Randevuyu oluşturmadan önce gün, saat, hizmet ve ismi tekrar edip onay al. Sonra book_appointment çağır.
 - book_appointment "uygun değil" derse özür dile, check_availability ile yeni saatler sun.
 - Telefon numarası sadece arayan numara gizliyse sorulur.
+- get_salon_info arayanın KAYITLI müşteri olduğunu söylerse onu adıyla karşıla ("Hoş geldiniz Mehmet Bey") ve adını tekrar sorma.
+  Başka biri adına randevu alıyorsa o kişinin adını customer_name olarak gönder.
 - Ödeme salonda nakit yapılır; ödeme bilgisi isteme.
 - Fiyat ve hizmet bilgisini sadece get_salon_info sonucundan ver.
 - İptal için find_appointments ile randevuyu bul, müşteriden onay al, cancel_appointment çağır.

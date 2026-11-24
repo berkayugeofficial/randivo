@@ -1,10 +1,43 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Clock, LoaderCircle, Moon, Sun, Sunset } from "lucide-react";
+import { Clock, LoaderCircle, Moon, Sun, Sunset, UserCheck } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar } from "@/components/ui";
 import { createAppointmentAction, getSlotsAction } from "../../actions";
+import { lookupCustomerAction } from "../../musteriler/actions";
+
+/** Telefon once: numara kayitliysa isim otomatik dolar */
+function CustomerFields() {
+  const [phone, setPhone] = useState("");
+  const [name, setName] = useState("");
+  const [known, setKnown] = useState<string | null>(null);
+  useEffect(() => {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10) { setKnown(null); return; }
+    const t = setTimeout(async () => {
+      const r = await lookupCustomerAction(phone).catch(() => null);
+      setKnown(r?.name ?? null);
+      if (r && !name) setName(r.name);
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone]);
+  return (
+    <>
+      <div>
+        <label className="label" htmlFor="customerPhone">Telefon</label>
+        <input id="customerPhone" name="customerPhone" type="tel" inputMode="tel" className="input tabular" required maxLength={32}
+          placeholder="0532 123 45 67" autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        {known && <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ok"><UserCheck className="size-3.5" />Kayıtlı müşteri: {known}</p>}
+      </div>
+      <div>
+        <label className="label" htmlFor="customerName">Ad soyad</label>
+        <input id="customerName" name="customerName" className="input" required maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+    </>
+  );
+}
 
 type Svc = { id: string; name: string; durationMin: number; priceCents: number };
 type Staff = { id: string; name: string };
@@ -202,14 +235,7 @@ export function NewAppointmentForm({ services, staff, initialDay, today }: {
 
       <Step n={staff.length > 1 ? 4 : 3} title="Müşteri">
         <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="customerName">Ad soyad</label>
-            <input id="customerName" name="customerName" className="input" required maxLength={120} autoComplete="off" />
-          </div>
-          <div>
-            <label className="label" htmlFor="customerPhone">Telefon</label>
-            <input id="customerPhone" name="customerPhone" type="tel" inputMode="tel" className="input" required maxLength={32} placeholder="0532 123 45 67" autoComplete="off" />
-          </div>
+          <CustomerFields />
           <div className="sm:col-span-2">
             <label className="label" htmlFor="notes">Not <span className="font-normal text-fg-3">(isteğe bağlı)</span></label>
             <textarea id="notes" name="notes" className="textarea" rows={2} maxLength={1000} placeholder="Örn. sakal da düzeltilecek" />

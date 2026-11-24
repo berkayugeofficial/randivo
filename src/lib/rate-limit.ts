@@ -23,6 +23,7 @@ export const LIMITS = {
   voiceAuthPerIp: [300, 60],
   voiceBookPerCaller: [5, 60 * 60],
   pushSubscribePerUser: [10, 60 * 60],
+  importPerUser: [120, 60 * 60],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export async function limit(name: keyof typeof LIMITS, id: string) {

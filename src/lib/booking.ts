@@ -7,9 +7,10 @@ import { addDays, formatDayLong, formatTime, localDay, weekdayOf, zonedToUtc } f
 import { audit } from "./audit";
 import { notifyTenant } from "./push";
 import { maskPhone } from "./phone";
+import { sameName } from "./names";
 
 export class BookingError extends Error {
-  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past", message: string) {
+  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past" | "name_required", message: string) {
     super(message);
   }
 }
@@ -65,7 +66,8 @@ export type CreateInput = {
   serviceId: string;
   staffId?: string; // verilmezse uygun ilk berber secilir
   startsAt: Date;
-  customerName: string;
+  /** Bos ise numara kayitli olmali; kayitli isim kullanilir */
+  customerName: string | null;
   customerPhone: string; // E.164
   notes?: string | null;
   source: "panel" | "voice" | "web";
@@ -103,12 +105,21 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
     const [st] = await tx.select().from(staff).where(and(eq(staff.id, staffId!), eq(staff.active, true)));
     if (!st) throw new BookingError("not_found", "Berber bulunamadı");
 
-    // Musteri: telefon numarasina gore bul ya da olustur (mevcut adi ezme)
-    const [cust] = await tx
-      .insert(customers)
-      .values({ tenantId, name: input.customerName, phone: input.customerPhone })
-      .onConflictDoUpdate({ target: [customers.tenantId, customers.phone], set: { phone: sql`excluded.phone` } })
-      .returning({ id: customers.id });
+    // Musteri: telefon numarasina gore bul ya da olustur. Kayitli isim korunur (ice aktarilan rehber ismi gibi).
+    let cust: { id: string; name: string } | undefined;
+    if (input.customerName) {
+      [cust] = await tx
+        .insert(customers)
+        .values({ tenantId, name: input.customerName, phone: input.customerPhone })
+        .onConflictDoUpdate({ target: [customers.tenantId, customers.phone], set: { phone: sql`excluded.phone` } })
+        .returning({ id: customers.id, name: customers.name });
+    } else {
+      [cust] = await tx.select({ id: customers.id, name: customers.name }).from(customers).where(eq(customers.phone, input.customerPhone));
+      if (!cust) throw new BookingError("name_required", "Müşteri adı gerekli");
+    }
+    // Kayitli numaradan farkli bir isimle randevu alindiysa (or. esinin telefonundan arayan) nota ekle
+    const spoken = input.customerName && sameName(input.customerName, cust!.name) ? null : input.customerName;
+    const notes = [spoken ? `Randevuyu alan: ${spoken}` : null, input.notes].filter(Boolean).join(" · ") || null;
 
     const endsAt = new Date(input.startsAt.getTime() + svc.durationMin * 60_000);
     let row;
@@ -118,7 +129,7 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
         .values({
           tenantId, staffId: st.id, customerId: cust!.id, serviceId: svc.id, startsAt: input.startsAt, endsAt,
           priceCents: svc.priceCents,
-          source: input.source, notes: input.notes ?? null, createdBy: input.createdBy ?? null,
+          source: input.source, notes, createdBy: input.createdBy ?? null,
         })
         .returning({ id: appointments.id });
     } catch (err) {
@@ -132,7 +143,7 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
     return {
       tz: t.timezone,
       appt: { id: row!.id, startsAt: input.startsAt, endsAt, staffId: st.id, staffName: st.name, serviceName: svc.name },
-      customerName: input.customerName,
+      customerName: spoken ? `${cust!.name} (${spoken})` : cust!.name,
     };
   });
 

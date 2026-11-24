@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarDays, ChartColumnBig, LogOut, Plus, Scissors, Settings, Users } from "lucide-react";
+import { BellRing, CalendarDays, ChartColumnBig, LogOut, Plus, Scissors, Settings, Users } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { logoutAction } from "../auth-actions";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -14,6 +14,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
   const nav = [
     { href: "/panel", label: "Takvim", icon: <CalendarDays /> },
+    { href: "/panel/hatirlatmalar", label: "Hatırlat", icon: <BellRing /> },
     ...(owner ? [{ href: "/panel/kazanc", label: "Kazanç", icon: <ChartColumnBig /> }] : []),
     { href: "/panel/musteriler", label: "Müşteriler", icon: <Users /> },
     ...(owner ? [{ href: "/panel/yonetim", label: "Yönetim", icon: <Settings /> }] : []),

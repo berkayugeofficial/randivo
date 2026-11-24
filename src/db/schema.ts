@@ -26,6 +26,11 @@ export const tenants = pgTable("tenants", {
   outboundApiKeyEnc: text("outbound_api_key_enc"),
   outboundAssistantId: text("outbound_assistant_id"),
   outboundPhoneNumberId: text("outbound_phone_number_id"),
+  onlineBookingEnabled: boolean("online_booking_enabled").notNull().default(false),
+  onlineMinNoticeMin: integer("online_min_notice_min").notNull().default(60),
+  onlineMaxDays: integer("online_max_days").notNull().default(21),
+  smsReminderEnabled: boolean("sms_reminder_enabled").notNull().default(false),
+  smsMonthlyLimit: integer("sms_monthly_limit").notNull().default(300),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -112,7 +117,16 @@ export const appointments = pgTable("appointments", {
   reminderAttempts: integer("reminder_attempts").notNull().default(0),
   reminderLastAt: ts("reminder_last_at"),
   reminderCallId: text("reminder_call_id"),
+  reminderNextAt: ts("reminder_next_at"),
+  reminderErrors: integer("reminder_errors").notNull().default(0),
+  reminderAlertedAt: ts("reminder_alerted_at"),
   confirmedAt: ts("confirmed_at"),
+  manageTokenHash: text("manage_token_hash"),
+  smsStatus: text("sms_status").$type<"sending" | "sent" | "failed">(),
+  smsAttempts: integer("sms_attempts").notNull().default(0),
+  smsLastAt: ts("sms_last_at"),
+  smsNextAt: ts("sms_next_at"),
+  waRemindedAt: ts("wa_reminded_at"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });

@@ -12,9 +12,26 @@ const schema = z.object({
   // "1" ise giden aramalar gercekten yapilmaz, sadece loglanir (gelistirme/test)
   VOICE_OUTBOUND_DRY_RUN: z.enum(["0", "1"]).optional(),
   VAPI_API_BASE: z.string().url().default("https://api.vapi.ai"),
+  // Yapay zeka hatirlatma aramalari (maliyetli). "1" olmadikca kapali: kod ve ayarlar durur, arama yapilmaz.
+  VOICE_REMINDERS_ENABLED: z.enum(["0", "1"]).optional(),
+  // SMS hatirlatma (Netgsm). Yoksa gelistirmede SMS'ler konsola yazilir, uretimde gonderilmez.
+  NETGSM_USERNAME: z.string().min(3).optional(),
+  NETGSM_PASSWORD: z.string().min(3).optional(),
+  NETGSM_HEADER: z.string().min(2).max(11).optional(), // onayli gonderici adi (baslik)
+  NETGSM_IYSFILTER: z.string().max(10).optional(), // Netgsm'in IYS filtresi; bilgilendirme mesajlari icin genelde bos birakilir
+  // "1" ise SMS'ler gercekten gonderilmez, sadece loglanir (gelistirme/test)
+  SMS_DRY_RUN: z.enum(["0", "1"]).optional(),
+  // Musteri randevu baglantilari (/r/...) icin imza anahtari. Yoksa APP_ENCRYPTION_KEY kullanilir.
+  LINK_SECRET: z.string().min(32).optional(),
+  // E-posta (sifre sifirlama). Yoksa gelistirmede e-postalar konsola yazilir.
+  RESEND_API_KEY: z.string().min(10).optional(),
+  MAIL_FROM: z.string().min(3).optional(), // or. "Berber Randevu <no-reply@alanadiniz.com>"
 });
 
 let cached: z.infer<typeof schema> | undefined;
+
+/** Yapay zeka hatirlatma aramalari acik mi (sunucu ayari). Varsayilan: kapali. */
+export const voiceRemindersEnabled = () => env().VOICE_REMINDERS_ENABLED === "1";
 
 /** Ortam degiskenlerini ilk kullanimda dogrular; eksikse acik hata verir. */
 export function env() {

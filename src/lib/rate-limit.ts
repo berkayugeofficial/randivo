@@ -24,6 +24,13 @@ export const LIMITS = {
   voiceBookPerCaller: [5, 60 * 60],
   pushSubscribePerUser: [10, 60 * 60],
   importPerUser: [120, 60 * 60],
+  resetPerIp: [10, 60 * 60],
+  resetPerEmail: [3, 60 * 60],
+  resetConsumePerIp: [20, 60 * 60],
+  publicSlotsPerIp: [120, 60],
+  publicBookPerIp: [6, 60 * 60],
+  publicBookPerPhone: [3, 24 * 60 * 60],
+  publicManagePerIp: [60, 60 * 60],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export async function limit(name: keyof typeof LIMITS, id: string) {

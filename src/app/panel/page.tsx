@@ -2,7 +2,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { and, asc, eq, gt, lt } from "drizzle-orm";
 import {
-  Ban, BellOff, BellRing, CalendarX2, Check, CheckCheck, ChevronLeft, ChevronRight, PhoneCall, PhoneMissed, PhoneOff, Plus, StickyNote, Undo2, UserX,
+  Ban, BellOff, BellRing, CalendarX2, Check, CheckCheck, ChevronLeft, ChevronRight, Globe, PhoneCall, PhoneMissed, PhoneOff, Plus, StickyNote, Undo2, UserX,
   type LucideIcon,
 } from "lucide-react";
 import { CallButton, WhatsAppButton } from "@/components/contact-buttons";
@@ -10,6 +10,8 @@ import { greetingMessage, reminderMessage } from "@/lib/whatsapp";
 import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
+import { voiceRemindersEnabled } from "@/lib/env";
+import { bookingLink } from "@/lib/booking-link";
 import { addDays, formatDayLong, formatTime, isValidDay, localDay, todayIn, weekdayOf, zonedToUtc } from "@/lib/time";
 import { ActionForm } from "@/components/action-form";
 import { DayPicker } from "@/components/day-picker";
@@ -82,6 +84,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const earned = rows.filter((r) => r.status === "completed").reduce((a, r) => a + r.priceCents, 0);
   const owner = user.role === "owner";
   const now = new Date();
+  const aiCalls = voiceRemindersEnabled();
 
   return (
     <div>
@@ -178,6 +181,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                             <div className="flex shrink-0 flex-col items-end gap-1">
                               <Badge tone={st.tone}>{st.label}</Badge>
                               {r.source === "voice" && <Badge tone="ai" icon={PhoneCall}>AI</Badge>}
+                              {r.source === "web" && <Badge tone="brand" icon={Globe}>Online</Badge>}
                               {r.reminderStatus && REMINDER[r.reminderStatus] && (
                                 <Badge tone={REMINDER[r.reminderStatus]![1]} icon={REMINDER[r.reminderStatus]![2]}>{REMINDER[r.reminderStatus]![0]}</Badge>
                               )}
@@ -195,10 +199,10 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                               iconOnly
                               className="size-9"
                               text={r.status === "booked" && r.startsAt > now
-                                ? reminderMessage({ name: r.customerName, salon: user.tenantName, dayLong: formatDayLong(localDay(r.startsAt, tz), tz), time: formatTime(r.startsAt, tz), service: r.serviceName })
+                                ? reminderMessage({ name: r.customerName, salon: user.tenantName, dayLong: formatDayLong(localDay(r.startsAt, tz), tz), time: formatTime(r.startsAt, tz), service: r.serviceName, link: safeLink(r.id) })
                                 : greetingMessage({ name: r.customerName, salon: user.tenantName })}
                             />
-                            {r.status === "booked" && r.startsAt.getTime() > now.getTime() + 15 * 60_000 && !r.optOut && r.reminderStatus !== "confirmed" && (
+                            {aiCalls && r.status === "booked" && r.startsAt.getTime() > now.getTime() + 15 * 60_000 && !r.optOut && r.reminderStatus !== "confirmed" && (
                               <ActionForm action={remindNowAction} confirm={`${r.customerName} yapay zeka ile aranıp randevusu hatırlatılsın mı?`}>
                                 <input type="hidden" name="id" value={r.id} />
                                 <button type="submit" className="btn btn-secondary btn-sm"><BellRing className="size-3.5 text-ai" />AI ile hatırlat</button>
@@ -228,6 +232,15 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       </div>
     </div>
   );
+}
+
+/** Musteri randevu baglantisi; imza anahtari yoksa baglantisiz mesaj gider */
+function safeLink(id: string): string | undefined {
+  try {
+    return bookingLink(id);
+  } catch {
+    return undefined;
+  }
 }
 
 function MiniStat({ label, value, href }: { label: string; value: string; href?: string }) {

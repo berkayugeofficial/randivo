@@ -2,7 +2,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
+import { appointments } from "@/db/schema";
+import { audit } from "@/lib/audit";
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
 import { requireUser } from "@/lib/auth";
 import { createAppointment, findSlots, getTenantSettings, setAppointmentStatus } from "@/lib/booking";
@@ -95,3 +98,16 @@ export const remindNowAction = action({ schema: z.object({ id: zUuid }) }, async
   revalidatePath("/panel");
   return done("Arama başlatıldı");
 });
+
+/** Berber WhatsApp'tan hatirlatma gonderdi: isaretle (otomatik SMS bu randevuya gitmez). */
+export async function markWhatsAppSentAction(id: string) {
+  const user = await requireUser();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false as const };
+  if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const };
+  await withTenant(user.tenantId, async (tx) => {
+    await tx.update(appointments).set({ waRemindedAt: new Date() }).where(eq(appointments.id, id));
+    await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "reminder.whatsapp", entity: "appointment", entityId: id });
+  });
+  revalidatePath("/panel/hatirlatmalar");
+  return { ok: true as const };
+}

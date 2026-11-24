@@ -245,6 +245,62 @@ export const removeUserAction = action({ owner: true, schema: z.object({ id: zUu
   return done("Hesap silindi");
 });
 
+// ---------------- Online randevu sayfasi ----------------
+export const saveOnlineBookingAction = action(
+  {
+    owner: true,
+    schema: z.object({
+      enabled: z.literal("on").optional(),
+      minNotice: z.coerce.number().int().refine((v) => [0, 30, 60, 120, 240, 720, 1440].includes(v), "Geçersiz süre"),
+      maxDays: z.coerce.number().int().refine((v) => [7, 14, 21, 30, 60].includes(v), "Geçersiz süre"),
+    }),
+  },
+  async (user, d) => {
+    const enabled = d.enabled === "on";
+    await withTenant(user.tenantId, async (tx) => {
+      await tx.update(tenants)
+        .set({ onlineBookingEnabled: enabled, onlineMinNoticeMin: d.minNotice, onlineMaxDays: d.maxDays })
+        .where(eq(tenants.id, user.tenantId));
+      await audit(tx, {
+        tenantId: user.tenantId, userId: user.userId, action: "online_booking.settings", entity: "tenant", entityId: user.tenantId,
+        meta: { enabled, minNotice: d.minNotice, maxDays: d.maxDays },
+      });
+    });
+    revalidatePath(PATH);
+    return done(enabled ? "Online randevu açıldı" : "Online randevu kapatıldı");
+  },
+);
+
+// ---------------- Randevu hatirlatma: SMS ----------------
+export const saveSmsSettingsAction = action(
+  {
+    owner: true,
+    schema: z.object({
+      smsEnabled: z.literal("on").optional(),
+      hoursBefore: z.coerce.number().int().refine((v) => [2, 3, 4, 6, 12, 24, 48].includes(v), "Geçersiz süre"),
+      windowStart: z.string().refine((v) => hhmmToMinutes(v) !== null, "Geçersiz saat"),
+      windowEnd: z.string().refine((v) => hhmmToMinutes(v) !== null, "Geçersiz saat"),
+    }),
+  },
+  async (user, d) => {
+    const ws = hhmmToMinutes(d.windowStart)!;
+    const we = hhmmToMinutes(d.windowEnd)!;
+    if (we <= ws) return fail("Gönderim saatlerinin bitişi başlangıçtan sonra olmalı");
+    const enabled = d.smsEnabled === "on";
+    await withTenant(user.tenantId, async (tx) => {
+      await tx.update(tenants).set({
+        smsReminderEnabled: enabled, reminderHoursBefore: d.hoursBefore, reminderWindowStartMin: ws, reminderWindowEndMin: we,
+      }).where(eq(tenants.id, user.tenantId));
+      await audit(tx, {
+        tenantId: user.tenantId, userId: user.userId, action: "reminder.sms_settings", entity: "tenant", entityId: user.tenantId,
+        meta: { enabled, hoursBefore: d.hoursBefore },
+      });
+    });
+    revalidatePath(PATH);
+    return done(enabled ? "SMS hatırlatma açıldı" : "SMS hatırlatma kapatıldı");
+  },
+);
+
 // ---------------- Randevu hatirlatma (giden AI aramasi) ----------------
 export const saveReminderSettingsAction = action(
   {

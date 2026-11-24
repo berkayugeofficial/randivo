@@ -1,9 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
-import { env } from "@/lib/env";
+import { env, voiceRemindersEnabled } from "@/lib/env";
 import { json } from "@/lib/http";
-import { runReminderCycle } from "@/lib/reminders";
+import { recordHeartbeat, runReminderCycle } from "@/lib/reminders";
+import { runSmsCycle } from "@/lib/sms-reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +20,20 @@ async function handle(req: Request) {
   const b = Buffer.from(secret);
   if (a.length !== b.length || !timingSafeEqual(a, b)) return json({ error: "unauthorized" }, 401);
 
-  const result = await runReminderCycle(20);
-  await db.execute(sql`select housekeeping()`).catch(() => {});
-  return json({ ok: true, ...result });
+  try {
+    const sms = await runSmsCycle(50);
+    // Yapay zeka aramalari maliyet nedeniyle varsayilan olarak kapali (VOICE_REMINDERS_ENABLED=1 ile acilir)
+    const calls = voiceRemindersEnabled() ? await runReminderCycle(20) : "devre_disi";
+    const result = { sms, calls };
+    await recordHeartbeat(true, result);
+    await db.execute(sql`select housekeeping()`).catch(() => {});
+    return json({ ok: true, ...result });
+  } catch (err) {
+    const message = (err as Error).message ?? "bilinmeyen hata";
+    console.error("hatirlatma dongusu", message);
+    await recordHeartbeat(false, {}, message);
+    return json({ ok: false, error: "cycle_failed" }, 500);
+  }
 }
 
 export const GET = handle;

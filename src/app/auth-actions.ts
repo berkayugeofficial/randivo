@@ -1,12 +1,16 @@
 "use server";
+import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db/client";
-import { checkCredentials, createSession, destroySession, hashPassword } from "@/lib/auth";
+import { checkCredentials, createSession, destroySession, hashPassword, sha256 } from "@/lib/auth";
+import { env } from "@/lib/env";
+import { passwordResetMail, sendMail } from "@/lib/mail";
 import { limit } from "@/lib/rate-limit";
 import { clientIp, userAgent } from "@/lib/request";
-import { fail, formToObject, zodErrors, type ActionResult } from "@/lib/action";
+import { done, fail, formToObject, zodErrors, type ActionResult } from "@/lib/action";
 import { pgCode } from "@/lib/booking";
 
 const loginSchema = z.object({
@@ -66,6 +70,51 @@ export async function registerAction(_: ActionResult, fd: FormData): Promise<Act
   if (!ids) return fail("Kayıt oluşturulamadı.");
   await createSession(ids.user_id, ids.tenant_id, { ip, userAgent: await userAgent() });
   redirect("/panel/yonetim?hosgeldin=1");
+}
+
+// ---------------- Sifre sifirlama ----------------
+const RESET_TTL_MIN = 30;
+
+export async function forgotPasswordAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const parsed = z.object({ email: loginSchema.shape.email }).safeParse(formToObject(fd));
+  if (!parsed.success) return fail("Geçerli bir e-posta girin.");
+  const { email } = parsed.data;
+  const ip = await clientIp();
+  // Ayni mesaj: e-postanin kayitli olup olmadigi disaridan anlasilamaz
+  const sent = done("Bu e-posta kayıtlıysa şifre sıfırlama bağlantısı gönderdik. Gelen kutunuzu (ve gereksiz klasörünü) kontrol edin.");
+  if (!(await limit("resetPerIp", ip))) return fail("Çok fazla istek yapıldı. Bir saat sonra tekrar deneyin.");
+  if (!(await limit("resetPerEmail", email))) return sent;
+
+  const token = randomBytes(32).toString("base64url");
+  const rows = await db.execute<{ user_id: string; tenant_id: string; name: string }>(
+    sql`select * from auth_create_reset(${email}, ${sha256(token)}, ${RESET_TTL_MIN})`,
+  );
+  const u = rows[0];
+  if (u) {
+    const link = `${env().APP_ORIGIN}/sifre-yenile/${token}`;
+    // Yanit suresi e-postanin kayitli olup olmadigini ele vermesin: gonderim yanittan sonra yapilir
+    after(() => sendMail(passwordResetMail({ to: email, name: u.name, link, minutes: RESET_TTL_MIN })));
+  }
+  return sent;
+}
+
+export async function resetPasswordAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const ip = await clientIp();
+  if (!(await limit("resetConsumePerIp", ip))) return fail("Çok fazla deneme yapıldı. Daha sonra tekrar deneyin.");
+  const parsed = z
+    .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), password: registerSchema.shape.password, password2: z.string() })
+    .refine((d) => d.password === d.password2, { message: "Şifreler aynı değil", path: ["password2"] })
+    .safeParse(formToObject(fd));
+  if (!parsed.success) {
+    const fe = zodErrors(parsed.error);
+    if (fe.token) return fail("Bağlantı geçersiz. Yeni bir sıfırlama bağlantısı isteyin.");
+    return fail("Lütfen alanları kontrol edin.", fe);
+  }
+  const rows = await db.execute<{ user_id: string; tenant_id: string }>(
+    sql`select * from auth_consume_reset(${sha256(parsed.data.token)}, ${await hashPassword(parsed.data.password)})`,
+  );
+  if (!rows[0]) return fail("Bağlantının süresi dolmuş ya da daha önce kullanılmış. Yeni bir sıfırlama bağlantısı isteyin.");
+  redirect("/giris?sifre=yenilendi");
 }
 
 export async function logoutAction() {

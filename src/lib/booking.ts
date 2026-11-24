@@ -73,6 +73,8 @@ export type CreateInput = {
   source: "panel" | "voice" | "web";
   createdBy?: string | null;
   enforceHours: boolean; // sesli asistan icin true: sadece calisma saatleri icinde
+  /** Online randevu: musterinin randevusunu yonetme baglantisinin SHA-256 ozeti */
+  manageTokenHash?: string;
 };
 
 export type CreatedAppointment = {
@@ -129,7 +131,7 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
         .values({
           tenantId, staffId: st.id, customerId: cust!.id, serviceId: svc.id, startsAt: input.startsAt, endsAt,
           priceCents: svc.priceCents,
-          source: input.source, notes, createdBy: input.createdBy ?? null,
+          source: input.source, notes, createdBy: input.createdBy ?? null, manageTokenHash: input.manageTokenHash ?? null,
         })
         .returning({ id: appointments.id });
     } catch (err) {
@@ -150,7 +152,7 @@ export async function createAppointment(tenantId: string, input: CreateInput): P
   // Commit sonrasi bildirim (transaction'i bekletmez)
   const { appt, tz } = result;
   void notifyTenant(tenantId, {
-    title: input.source === "voice" ? "Yeni randevu · Telefon asistanı" : "Yeni randevu",
+    title: input.source === "voice" ? "Yeni randevu · Telefon asistanı" : input.source === "web" ? "Yeni randevu · Online" : "Yeni randevu",
     body: `${result.customerName} - ${appt.serviceName}, ${formatDayLong(localDay(appt.startsAt, tz), tz)} ${formatTime(appt.startsAt, tz)} (${appt.staffName})`,
     url: `/panel?gun=${localDay(appt.startsAt, tz)}`,
     tag: `appt-${appt.id}`,
@@ -163,7 +165,7 @@ export async function setAppointmentStatus(
   userId: string | null,
   id: string,
   status: "booked" | "completed" | "cancelled" | "no_show",
-  via: "panel" | "voice" = "panel",
+  via: "panel" | "voice" | "web" = "panel",
 ) {
   const res = await withTenant(tenantId, async (tx) => {
     const [before] = await tx.select().from(appointments).where(eq(appointments.id, id));
@@ -181,7 +183,7 @@ export async function setAppointmentStatus(
   if (status === "cancelled" && res.before.status === "booked") {
     void notifyTenant(tenantId, {
       title: "Randevu iptal edildi",
-      body: `${formatDayLong(localDay(res.before.startsAt, res.tz), res.tz)} ${formatTime(res.before.startsAt, res.tz)}${via === "voice" ? " (telefonla)" : ""}`,
+      body: `${formatDayLong(localDay(res.before.startsAt, res.tz), res.tz)} ${formatTime(res.before.startsAt, res.tz)}${via === "voice" ? " (telefonla)" : via === "web" ? " (müşteri online iptal etti)" : ""}`,
       url: `/panel?gun=${localDay(res.before.startsAt, res.tz)}`,
     });
   }

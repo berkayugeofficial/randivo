@@ -1,15 +1,22 @@
-import { asc, eq, gt } from "drizzle-orm";
-import { BellRing, Bot, CalendarOff, ChevronDown, KeyRound, Plus, Scissors, Store, Trash2, UserCog, Users } from "lucide-react";
+import { and, asc, count, eq, gt, gte, sql } from "drizzle-orm";
+import { smsConfigured } from "@/lib/sms";
+import { reminderSmsFor } from "@/lib/sms-reminders";
+import {
+  BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
+} from "lucide-react";
+import { CopyButton } from "@/components/copy-button";
+import { schedulerHealth, type SchedulerHealth } from "@/lib/reminders";
 import { withTenant } from "@/db/client";
-import { services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { appointments, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { requireOwner } from "@/lib/auth";
-import { env } from "@/lib/env";
-import { addDays, formatDayLong, localDay, minutesToHHMM, todayIn } from "@/lib/time";
+import { env, voiceRemindersEnabled } from "@/lib/env";
+import { addDays, formatDayLong, localDay, minutesToHHMM, todayIn, zonedToUtc } from "@/lib/time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar, Badge, PageHeader, Section, tl } from "@/components/ui";
 import {
   addServiceAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
-  revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveReminderSettingsAction, toggleStaffAction, updateSalonAction, updateServiceAction,
+  revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveOnlineBookingAction, saveReminderSettingsAction, saveSmsSettingsAction, toggleStaffAction,
+  updateSalonAction, updateServiceAction,
 } from "./actions";
 
 export const metadata = { title: "Yönetim" };
@@ -18,6 +25,7 @@ const SHORT = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 const TABS = [
   { id: "salon", label: "Salon" },
+  { id: "online", label: "Online randevu" },
   { id: "hizmetler", label: "Hizmetler" },
   { id: "berberler", label: "Berberler" },
   { id: "kapali", label: "Kapalı günler" },
@@ -36,7 +44,26 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     hours: await tx.select().from(workingHours),
     timeOff: await tx.select().from(timeOff).where(gt(timeOff.endsAt, new Date())).orderBy(asc(timeOff.startsAt)),
     users: await tx.select({ id: users.id, name: users.name, email: users.email, role: users.role }).from(users).orderBy(asc(users.createdAt)),
+    smsThisMonth: (await tx
+      .select({ n: count() })
+      .from(appointments)
+      .where(and(eq(appointments.smsStatus, "sent"), gte(appointments.smsLastAt, sql`date_trunc('month', now())`))))[0]?.n ?? 0,
   }));
+  const scheduler = await schedulerHealth().catch(() => null);
+  const bookingUrl = `${env().APP_ORIGIN}/s/${data.tenant.slug}`;
+  const aiCalls = voiceRemindersEnabled();
+  const smsReady = smsConfigured();
+  let smsPreview: string | null = null;
+  try {
+    // Ornek: yarin 14:30 (gercek bir randevu degil; baglanti bicimini gostermek icin)
+    const sampleDay = addDays(todayIn(data.tenant.timezone), 1);
+    smsPreview = reminderSmsFor({
+      appointmentId: "00000000-0000-4000-8000-000000000000", customerName: "Ahmet Yılmaz", salonName: data.tenant.name,
+      startsAt: zonedToUtc(sampleDay, 14 * 60 + 30, data.tenant.timezone), timezone: data.tenant.timezone,
+    });
+  } catch {
+    smsPreview = null; // LINK_SECRET / APP_ENCRYPTION_KEY yoksa onizleme gosterilmez
+  }
   const tz = data.tenant.timezone;
   const today = todayIn(tz);
   const staffName = new Map(data.staff.map((s) => [s.id, s.name]));
@@ -83,6 +110,51 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 {[5, 10, 15, 20, 30, 60].map((v) => <option key={v} value={v}>{v} dakikada bir</option>)}
               </select>
             </div>
+            <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
+          </ActionForm>
+        </Section>
+
+        {/* ---------------- Online randevu ---------------- */}
+        <Section
+          id="online"
+          icon={Globe}
+          title="Online randevu sayfası"
+          description="Müşterileriniz giriş yapmadan boş saatleri görüp randevu alır. Bağlantıyı Instagram, Google ve WhatsApp'ta paylaşın."
+          actions={data.tenant.onlineBookingEnabled ? <Badge tone="ok">Açık</Badge> : <Badge>Kapalı</Badge>}
+        >
+          {data.tenant.onlineBookingEnabled && (
+            <div className="mb-4 rounded-xl border border-line p-3.5">
+              <p className="label mb-1.5">Randevu bağlantınız</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-lg bg-surface-2 px-3 py-2 text-[13px]">{bookingUrl}</code>
+                <CopyButton text={bookingUrl} className="btn-sm" />
+                <a href={bookingUrl} target="_blank" rel="noopener" className="btn btn-secondary btn-sm"><ExternalLink className="size-3.5" />Aç</a>
+              </div>
+            </div>
+          )}
+          <ActionForm action={saveOnlineBookingAction} className="grid gap-4 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 sm:col-span-2">
+              <input type="checkbox" name="enabled" defaultChecked={data.tenant.onlineBookingEnabled} className="size-4 accent-[var(--brand)]" />
+              <span className="text-sm font-medium">Online randevuyu aç</span>
+            </label>
+            <div>
+              <label className="label" htmlFor="minNotice">En az ne kadar önceden</label>
+              <select className="input" id="minNotice" name="minNotice" defaultValue={data.tenant.onlineMinNoticeMin}>
+                {[[0, "Hemen"], [30, "30 dakika"], [60, "1 saat"], [120, "2 saat"], [240, "4 saat"], [720, "12 saat"], [1440, "1 gün"]].map(([v, l]) => (
+                  <option key={v} value={v}>{l}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="maxDays">En fazla kaç gün ileriye</label>
+              <select className="input" id="maxDays" name="maxDays" defaultValue={data.tenant.onlineMaxDays}>
+                {[7, 14, 21, 30, 60].map((v) => <option key={v} value={v}>{v} gün</option>)}
+              </select>
+            </div>
+            <p className="hint sm:col-span-2 -mt-1">
+              Sadece aktif hizmetler, aktif berberler ve çalışma saatleri içindeki boş saatler gösterilir. Her online randevu için
+              bildirim alırsınız; müşteri randevusunu kendisine verilen bağlantıdan başlangıçtan 1 saat öncesine kadar iptal edebilir.
+            </p>
             <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
           </ActionForm>
         </Section>
@@ -277,61 +349,101 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <p className="hint mt-3">Kurulum adımları, araç tanımları ve hazır Türkçe talimat: <code>docs/sesli-asistan.md</code></p>
         </Section>
 
-        {/* ---------------- Hatirlatma aramalari ---------------- */}
+        {/* ---------------- Hatirlatma: SMS + WhatsApp (yapay zeka aramasi devre disi) ---------------- */}
         <Section
           id="hatirlatma"
           icon={BellRing}
           title="Randevu hatırlatma"
-          description="Yapay zeka, randevudan önce müşteriyi arayıp hatırlatır; müşteri onaylayabilir veya iptal edebilir."
-          actions={data.tenant.reminderEnabled ? <Badge tone="ok">Açık</Badge> : <Badge>Kapalı</Badge>}
+          description="Randevudan önce müşteriye kısa bir SMS gider; müşteri bağlantıdan onaylayabilir veya iptal edebilir."
+          actions={data.tenant.smsReminderEnabled ? <Badge tone="ok">SMS açık</Badge> : <Badge>SMS kapalı</Badge>}
         >
-          <ActionForm action={saveReminderSettingsAction} className="grid gap-4 sm:grid-cols-2">
+          {data.tenant.smsReminderEnabled && <SchedulerStatus h={scheduler} />}
+          {!smsReady && (
+            <p className="mb-4 flex items-start gap-2 rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn">
+              <TriangleAlert className="mt-px size-4 shrink-0" />
+              SMS sağlayıcısı sunucuda ayarlı değil (NETGSM_USERNAME, NETGSM_PASSWORD, NETGSM_HEADER). Ayarlanana kadar SMS gönderilmez;
+              geliştirme ortamında mesajlar sunucu konsoluna yazılır.
+            </p>
+          )}
+          <ActionForm action={saveSmsSettingsAction} className="grid gap-4 sm:grid-cols-2">
             <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 sm:col-span-2">
-              <input type="checkbox" name="enabled" defaultChecked={data.tenant.reminderEnabled} className="size-4 accent-[var(--brand)]" />
-              <span className="text-sm font-medium">Hatırlatma aramalarını aç</span>
+              <input type="checkbox" name="smsEnabled" defaultChecked={data.tenant.smsReminderEnabled} className="size-4 accent-[var(--brand)]" />
+              <span className="min-w-0 flex-1 text-sm font-medium">Otomatik SMS hatırlatmasını aç</span>
+              <span className="tabular shrink-0 text-xs text-fg-3">Bu ay {data.smsThisMonth} / {data.tenant.smsMonthlyLimit} SMS</span>
             </label>
             <div>
-              <label className="label" htmlFor="hoursBefore">Ne zaman aransın</label>
+              <label className="label" htmlFor="hoursBefore">Ne zaman gönderilsin</label>
               <select className="input" id="hoursBefore" name="hoursBefore" defaultValue={data.tenant.reminderHoursBefore}>
                 {[2, 3, 4, 6, 12, 24, 48].map((h) => <option key={h} value={h}>Randevudan {h} saat önce</option>)}
               </select>
             </div>
             <div>
-              <span className="label">Arama yapılabilecek saatler</span>
+              <span className="label">Gönderilebilecek saatler</span>
               <div className="grid grid-cols-2 gap-2">
                 <input className="input tabular" type="time" name="windowStart" defaultValue={minutesToHHMM(data.tenant.reminderWindowStartMin)} aria-label="Başlangıç" />
                 <input className="input tabular" type="time" name="windowEnd" defaultValue={minutesToHHMM(Math.min(data.tenant.reminderWindowEndMin, 1439))} aria-label="Bitiş" />
               </div>
             </div>
-            <div className="sm:col-span-2 rounded-xl bg-surface-2 p-3.5 text-[13px] text-fg-2">
-              Giden arama için sesli AI platformunda (ör. Vapi) <b>ayrı bir hatırlatma asistanı</b> oluşturun ve sanal numaranızı ona bağlayın.
-              Kurulum ve hazır Türkçe talimat: <code>docs/sesli-asistan.md</code> → “Hatırlatma aramaları”.
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label" htmlFor="apiKey">Platform API anahtarı</label>
-              <input className="input" id="apiKey" name="apiKey" type="password" autoComplete="off" maxLength={200}
-                placeholder={data.tenant.outboundApiKeyEnc ? "•••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "Özel (private) API anahtarı"} />
-              <p className="hint">Anahtar şifrelenerek saklanır ve bir daha gösterilmez.</p>
-              {data.tenant.outboundApiKeyEnc && (
-                <label className="mt-2 flex items-center gap-2 text-xs text-fg-3">
-                  <input type="checkbox" name="clearKey" className="size-3.5" /> Kayıtlı anahtarı sil
-                </label>
-              )}
-            </div>
-            <div>
-              <label className="label" htmlFor="assistantId">Hatırlatma asistanı kimliği</label>
-              <input className="input" id="assistantId" name="assistantId" defaultValue={data.tenant.outboundAssistantId ?? ""} maxLength={100} autoComplete="off" />
-            </div>
-            <div>
-              <label className="label" htmlFor="phoneNumberId">Numara kimliği (phone number ID)</label>
-              <input className="input" id="phoneNumberId" name="phoneNumberId" defaultValue={data.tenant.outboundPhoneNumberId ?? ""} maxLength={100} autoComplete="off" />
-            </div>
+            {smsPreview && (
+              <div className="sm:col-span-2 rounded-xl bg-surface-2 p-3.5">
+                <p className="text-xs font-medium text-fg-3">Örnek mesaj ({smsPreview.length} karakter, tek SMS)</p>
+                <p className="mt-1 text-[13px] break-words text-fg-2">{smsPreview}</p>
+              </div>
+            )}
             <p className="hint sm:col-span-2 -mt-1">
-              Arama yalnızca müşteri randevuyu hatırlatma süresinden önce aldıysa yapılır, ulaşılamazsa 45 dakika sonra bir kez daha denenir.
-              “Beni aramayın” diyen müşteri bir daha aranmaz.
+              SMS yalnızca randevu hatırlatma süresinden önce alındıysa gönderilir. WhatsApp'tan kendiniz hatırlattığınız ya da müşterinin
+              zaten onayladığı randevuya SMS gitmez. Aylık sınıra ulaşılınca o ay SMS gönderilmez.
             </p>
-            <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <SubmitButton>Kaydet</SubmitButton>
+              <a href="/panel/hatirlatmalar" className="btn btn-secondary">WhatsApp ile hatırlat</a>
+            </div>
           </ActionForm>
+
+          {/* Yapay zeka aramasi: kod ve ayarlar duruyor, sunucu ayariyla acilir */}
+          <details className="group mt-5 rounded-xl border border-line">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-3 text-sm font-medium">
+              <span>Yapay zeka ile arama {aiCalls ? "" : <span className="font-normal text-fg-3">· devre dışı</span>}</span>
+              <ChevronDown className="size-4 text-fg-3 transition group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-line p-3.5">
+              {!aiCalls && (
+                <p className="mb-4 rounded-xl bg-surface-2 p-3 text-[13px] text-fg-2">
+                  Maliyet nedeniyle yapay zeka hatırlatma aramaları şu an kapalı; ayarlarınız saklanıyor. Sunucuda
+                  <code> VOICE_REMINDERS_ENABLED=1</code> ile yeniden açılabilir.
+                </p>
+              )}
+              <ActionForm action={saveReminderSettingsAction} className="grid gap-4 sm:grid-cols-2">
+                <input type="hidden" name="hoursBefore" value={data.tenant.reminderHoursBefore} />
+                <input type="hidden" name="windowStart" value={minutesToHHMM(data.tenant.reminderWindowStartMin)} />
+                <input type="hidden" name="windowEnd" value={minutesToHHMM(Math.min(data.tenant.reminderWindowEndMin, 1439))} />
+                <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 sm:col-span-2">
+                  <input type="checkbox" name="enabled" defaultChecked={data.tenant.reminderEnabled} className="size-4 accent-[var(--brand)]" />
+                  <span className="text-sm font-medium">Hatırlatma aramalarını aç</span>
+                </label>
+                <div className="sm:col-span-2">
+                  <label className="label" htmlFor="apiKey">Platform API anahtarı</label>
+                  <input className="input" id="apiKey" name="apiKey" type="password" autoComplete="off" maxLength={200}
+                    placeholder={data.tenant.outboundApiKeyEnc ? "•••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "Özel (private) API anahtarı"} />
+                  {data.tenant.outboundApiKeyEnc && (
+                    <label className="mt-2 flex items-center gap-2 text-xs text-fg-3">
+                      <input type="checkbox" name="clearKey" className="size-3.5" /> Kayıtlı anahtarı sil
+                    </label>
+                  )}
+                </div>
+                <div>
+                  <label className="label" htmlFor="assistantId">Hatırlatma asistanı kimliği</label>
+                  <input className="input" id="assistantId" name="assistantId" defaultValue={data.tenant.outboundAssistantId ?? ""} maxLength={100} autoComplete="off" />
+                </div>
+                <div>
+                  <label className="label" htmlFor="phoneNumberId">Numara kimliği (phone number ID)</label>
+                  <input className="input" id="phoneNumberId" name="phoneNumberId" defaultValue={data.tenant.outboundPhoneNumberId ?? ""} maxLength={100} autoComplete="off" />
+                </div>
+                <p className="hint sm:col-span-2 -mt-1">Kurulum: <code>docs/sesli-asistan.md</code> → “Hatırlatma aramaları”.</p>
+                <div className="sm:col-span-2"><SubmitButton className="btn btn-secondary">Arama ayarlarını kaydet</SubmitButton></div>
+              </ActionForm>
+            </div>
+          </details>
         </Section>
 
         {/* ---------------- Hesaplar ---------------- */}
@@ -387,6 +499,41 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
       <dt className="shrink-0 text-fg-3">{label}</dt>
       <dd className="min-w-0 text-right font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function agoText(d: Date) {
+  const min = Math.max(0, Math.round((Date.now() - d.getTime()) / 60_000));
+  if (min < 1) return "az önce";
+  if (min < 60) return `${min} dk önce`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `${h} saat önce` : `${Math.round(h / 24)} gün önce`;
+}
+
+/** Hatirlatma zamanlayicisi calisiyor mu? Durmussa aramalar yapilmaz; berberi uyar. */
+function SchedulerStatus({ h }: { h: SchedulerHealth | null }) {
+  if (!h) return null;
+  if (!h.stale) {
+    return (
+      <p className="mb-4 flex items-center gap-2 rounded-xl bg-ok-soft px-3.5 py-2.5 text-[13px] text-ok">
+        <CircleCheck className="size-4 shrink-0" />
+        Zamanlayıcı çalışıyor · son kontrol {agoText(h.lastOkAt!)}
+      </p>
+    );
+  }
+  return (
+    <div className="mb-4 flex items-start gap-2 rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn">
+      <TriangleAlert className="mt-px size-4 shrink-0" />
+      <div>
+        <p className="font-semibold">
+          {h.lastOkAt ? `Zamanlayıcı ${agoText(h.lastOkAt)} çalıştı, o zamandan beri arama yapılmıyor.` : "Zamanlayıcı henüz hiç çalışmadı; hatırlatma aramaları yapılmıyor."}
+        </p>
+        <p className="mt-0.5 opacity-90">
+          Sunucuda <code>/api/cron/reminders</code> adresinin 5 dakikada bir çağrıldığından emin olun (yerelde <code>npm run reminders</code>).
+          {h.lastError && " Son çalışma hatayla bitti; sunucu kayıtlarına bakın."}
+        </p>
+      </div>
     </div>
   );
 }

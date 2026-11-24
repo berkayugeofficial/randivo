@@ -5,6 +5,16 @@ export type WorkInterval = { staffId: string; startMin: number; endMin: number }
 export type Busy = { staffId: string | null; start: Date; end: Date };
 export type Slot = { staffId: string; startsAt: Date; endsAt: Date };
 
+/**
+ * Online randevu penceresi: en az minNoticeMin dakika sonrasi, en fazla maxDays gun ilerisi (yerel gun olarak).
+ * Gun "YYYY-MM-DD"; bugun = 0. gun.
+ */
+export function inOnlineWindow(p: { startsAt: Date; now: Date; minNoticeMin: number; maxDays: number; day: string; today: string }): boolean {
+  if (p.startsAt.getTime() < p.now.getTime() + p.minNoticeMin * 60_000) return false;
+  const dayDiff = Math.round((Date.parse(p.day + "T00:00:00Z") - Date.parse(p.today + "T00:00:00Z")) / 86_400_000);
+  return dayDiff >= 0 && dayDiff < p.maxDays;
+}
+
 export function computeSlots(input: {
   day: string;
   tz: string;

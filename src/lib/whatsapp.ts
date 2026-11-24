@@ -1,6 +1,6 @@
 /**
  * WhatsApp "tikla-sohbet et" baglantilari (wa.me). Mesaj musterinin telefonunda/ bilgisayarda
- * WhatsApp'ta hazir yazilmis olarak acilir; gondermeden once duzenlenebilir. API anahtari gerekmez.
+ * WhatsApp'ta hazir yazilmis olarak acilir; gondermeden once duzenlenebilir. API anahtari gerekmez, ucretsizdir.
  */
 export function waLink(phoneE164: string, text?: string): string {
   const digits = phoneE164.replace(/\D/g, "");
@@ -9,9 +9,12 @@ export function waLink(phoneE164: string, text?: string): string {
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 
-export function reminderMessage(p: { name: string; salon: string; dayLong: string; time: string; service: string }) {
+/** link verilirse musteri randevusunu bu baglantidan onaylayip iptal edebilir */
+export function reminderMessage(p: { name: string; salon: string; dayLong: string; time: string; service: string; link?: string }) {
   return `Merhaba ${firstName(p.name)}, ${p.salon} olarak ${p.dayLong} saat ${p.time} ${p.service} randevunuzu hatırlatmak isteriz. ` +
-    `Gelemeyecekseniz lütfen bize haber verin. Görüşmek üzere!`;
+    (p.link
+      ? `Gelecekseniz veya iptal etmek isterseniz: ${p.link}`
+      : `Gelemeyecekseniz lütfen bize haber verin. Görüşmek üzere!`);
 }
 
 export function greetingMessage(p: { name: string; salon: string }) {

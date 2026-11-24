@@ -34,6 +34,8 @@ const current = readFileSync(file, "utf8");
 const extra: [string, string, string][] = [
   ["CRON_SECRET", randomBytes(32).toString("base64url"), "Zamanlanmis gorevler (hatirlatma aramalari) icin gizli anahtar"],
   ["APP_ENCRYPTION_KEY", randomBytes(32).toString("base64"), "Veritabanindaki ucuncu taraf API anahtarlarini sifreler (AES-256-GCM). Degistirirseniz kayitli anahtarlar okunamaz."],
+  ["LINK_SECRET", randomBytes(32).toString("base64url"), "Musteriye SMS/WhatsApp ile giden randevu baglantilarini imzalar. Degistirirseniz eski baglantilar calismaz."],
+  ["SMS_DRY_RUN", "1", "1: SMS'ler gonderilmez, sadece loglanir. Netgsm ayarlarini girdikten sonra 0 yapin."],
 ];
 for (const [k, v, comment] of extra) {
   if (new RegExp(`^${k}=`, "m").test(current)) continue;

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BellRing, CalendarDays, ChartColumnBig, LogOut, Plus, Scissors, Settings, Users } from "lucide-react";
+import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, LogOut, MailWarning, Plus, Scissors, Settings, Users } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { logoutAction } from "../auth-actions";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -48,12 +48,14 @@ export default async function PanelLayout({ children }: { children: React.ReactN
 
         <div className="mt-auto space-y-1 border-t border-line pt-3">
           <PushToggle vapidKey={vapid} variant="row" />
-          <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-            <Avatar name={user.name} size={32} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{user.name}</p>
-              <p className="truncate text-xs text-fg-3">{owner ? "Salon sahibi" : "Çalışan"}</p>
-            </div>
+          <div className="flex items-center gap-1 rounded-xl py-1">
+            <Link href="/panel/hesap" className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1.5 transition hover:bg-surface-2" title="Hesabım">
+              <Avatar name={user.name} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{user.name}</span>
+                <span className="block truncate text-xs text-fg-3">{owner ? "Salon sahibi" : "Çalışan"} · Hesabım</span>
+              </span>
+            </Link>
             <form action={logoutAction}>
               <button className="icon-btn size-8" type="submit" title="Çıkış yap" aria-label="Çıkış yap">
                 <LogOut className="size-4" />
@@ -73,6 +75,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         </Link>
         <div className="flex items-center">
           <PushToggle vapidKey={vapid} />
+          <Link href="/panel/hesap" className="icon-btn" title="Hesabım" aria-label="Hesabım">
+            <CircleUserRound className="size-5" />
+          </Link>
           <form action={logoutAction}>
             <button className="icon-btn" type="submit" title="Çıkış yap" aria-label="Çıkış yap">
               <LogOut className="size-5" />
@@ -81,7 +86,18 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">{children}</main>
+      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">
+        {!user.emailVerified && (
+          <Link href="/panel/hesap" className="mb-4 flex items-center gap-2.5 rounded-xl bg-warn-soft px-4 py-3 text-[13px] text-warn transition hover:opacity-90">
+            <MailWarning className="size-4 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <b className="font-semibold">E-postanızı doğrulayın.</b> Şifrenizi unutursanız hesabınıza geri dönebilmeniz için gerekli.
+            </span>
+            <span className="shrink-0 font-semibold underline-offset-4 hover:underline">Hesabım</span>
+          </Link>
+        )}
+        {children}
+      </main>
 
       {/* ---------- Mobil alt menu ---------- */}
       <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">

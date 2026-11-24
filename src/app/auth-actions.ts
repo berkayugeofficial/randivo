@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db } from "@/db/client";
 import { checkCredentials, createSession, destroySession, hashPassword, sha256 } from "@/lib/auth";
 import { env } from "@/lib/env";
+import { sendEmailVerification } from "@/lib/email-verification";
 import { passwordResetMail, sendMail } from "@/lib/mail";
 import { limit } from "@/lib/rate-limit";
 import { clientIp, userAgent } from "@/lib/request";
@@ -64,6 +65,7 @@ export async function registerAction(_: ActionResult, fd: FormData): Promise<Act
     return fail("Kayıt oluşturulamadı.");
   }
   if (!ids) return fail("Kayıt oluşturulamadı.");
+  await sendEmailVerification(ids.user_id).catch((err) => console.error("dogrulama e-postasi", (err as Error).message));
   await createSession(ids.user_id, ids.tenant_id, { ip, userAgent: await userAgent() });
   redirect("/panel/yonetim?hosgeldin=1");
 }

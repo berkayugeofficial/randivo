@@ -39,6 +39,22 @@ export async function sendMail(m: Mail): Promise<boolean> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+export function verifyEmailMail(p: { to: string; name: string; link: string; hours: number }): Mail {
+  const first = p.name.trim().split(/\s+/)[0] ?? p.name;
+  const text =
+    `Merhaba ${first},\n\nBerber Randevu hesabınızdaki e-posta adresini doğrulamak için bağlantıyı açın:\n\n` +
+    `${p.link}\n\nBağlantı ${p.hours} saat geçerlidir. Doğrulanmış adres, şifrenizi unutursanız hesabınıza geri dönebilmeniz içindir.\n` +
+    `Bu hesabı siz açmadıysanız bu e-postayı yok sayabilirsiniz.`;
+  const html = `<!doctype html><html lang="tr"><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#16171a;line-height:1.5">
+<p>Merhaba ${esc(first)},</p>
+<p>Berber Randevu hesabınızdaki e-posta adresini doğrulayın.</p>
+<p><a href="${esc(p.link)}" style="display:inline-block;background:#16171a;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">E-postamı doğrula</a></p>
+<p style="color:#5b5e66;font-size:14px">Bağlantı ${p.hours} saat geçerlidir. Doğrulanmış adres, şifrenizi unutursanız hesabınıza geri dönebilmeniz içindir.
+Bu hesabı siz açmadıysanız bu e-postayı yok sayabilirsiniz.</p>
+</body></html>`;
+  return { to: p.to, subject: "E-posta adresinizi doğrulayın", text, html };
+}
+
 export function passwordResetMail(p: { to: string; name: string; link: string; minutes: number }): Mail {
   const first = p.name.trim().split(/\s+/)[0] ?? p.name;
   const text =

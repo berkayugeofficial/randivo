@@ -11,6 +11,7 @@ import { hashPassword, sha256 } from "@/lib/auth";
 import { BookingError, pgCode } from "@/lib/booking";
 import { encryptSecret } from "@/lib/crypto";
 import { env } from "@/lib/env";
+import { sendEmailVerification } from "@/lib/email-verification";
 import { normalizePhone } from "@/lib/phone";
 import { addDays, hhmmToMinutes, isValidDay, zonedToUtc } from "@/lib/time";
 
@@ -242,19 +243,22 @@ export const addUserAction = action(
   },
   async (user, d) => {
     const passwordHash = await hashPassword(d.password);
+    let newId: string;
     try {
-      await withTenant(user.tenantId, async (tx) => {
+      newId = await withTenant(user.tenantId, async (tx) => {
         const [row] = await tx.insert(users)
           .values({ tenantId: user.tenantId, name: d.name, email: d.email, passwordHash, role: d.role })
           .returning({ id: users.id });
         await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "user.create", entity: "user", entityId: row!.id, meta: { role: d.role } });
+        return row!.id;
       });
     } catch (err) {
       if (pgCode(err) === "23505") return fail("Bu e-posta zaten kullanılıyor");
       throw err;
     }
+    await sendEmailVerification(newId).catch((err) => console.error("dogrulama e-postasi", (err as Error).message));
     revalidatePath(PATH);
-    return done("Hesap oluşturuldu. Şifreyi kişiye güvenli bir yoldan iletin.");
+    return done("Hesap oluşturuldu. Şifreyi kişiye güvenli bir yoldan iletin; ilk girişte Hesabım'dan kendi şifresini belirlemesini isteyin.");
   },
 );
 

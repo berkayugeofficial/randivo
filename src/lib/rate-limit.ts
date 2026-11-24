@@ -33,6 +33,10 @@ export const LIMITS = {
   publicManagePerIp: [60, 60 * 60],
   // Musteri ayni randevunun saatini gunde en fazla 3 kez degistirebilir (salona bildirim yagmurunu onler)
   publicReschedulePerBooking: [3, 24 * 60 * 60],
+  // Hesabim: mevcut sifre tahminine karsi
+  passwordChangePerUser: [8, 60 * 60],
+  verifyResendPerUser: [3, 60 * 60],
+  verifyEmailPerIp: [30, 60 * 60],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export async function limit(name: keyof typeof LIMITS, id: string) {

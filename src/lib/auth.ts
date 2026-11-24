@@ -16,6 +16,7 @@ const isProd = process.env.NODE_ENV === "production";
 export const SESSION_COOKIE = isProd ? "__Host-sid" : "sid";
 
 export const hashPassword = (pw: string) => hash(pw, ARGON);
+export const verifyPassword = (passwordHash: string, pw: string) => verify(passwordHash, pw).catch(() => false);
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 // Kullanici yoksa bile ayni surede yanit vermek icin sahte ozet (kullanici adi tahminini zorlastirir)
@@ -60,6 +61,7 @@ export type SessionUser = {
   role: "owner" | "staff";
   tenantName: string;
   timezone: string;
+  emailVerified: boolean;
 };
 
 /** Istek basina bir kez calisir (React cache). Gecersiz oturumda null. */
@@ -74,12 +76,16 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   if (!s) return null;
   return withTenant(s.tenant_id, async (tx) => {
     const [row] = await tx
-      .select({ name: users.name, email: users.email, role: users.role, tenantName: tenants.name, timezone: tenants.timezone })
+      .select({
+        name: users.name, email: users.email, role: users.role, tenantName: tenants.name, timezone: tenants.timezone,
+        emailVerifiedAt: users.emailVerifiedAt,
+      })
       .from(users)
       .innerJoin(tenants, eq(tenants.id, users.tenantId))
       .where(eq(users.id, s.user_id));
     if (!row) return null;
-    return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, ...row };
+    const { emailVerifiedAt, ...rest } = row;
+    return { sessionId: s.session_id, userId: s.user_id, tenantId: s.tenant_id, ...rest, emailVerified: !!emailVerifiedAt };
   });
 });
 

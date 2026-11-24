@@ -4,6 +4,7 @@ import { and, asc, count, eq, gt, sql } from "drizzle-orm";
 import { db, withTenant, type Tx } from "@/db/client";
 import { appointments, customers, services, staff, tenants, workingHours } from "@/db/schema";
 import { openingHours } from "./salon-info";
+import { limit } from "./rate-limit";
 import { inOnlineWindow } from "./availability";
 import { BookingError, createAppointment, findSlots, rescheduleAppointment, setAppointmentStatus } from "./booking";
 import { sha256 } from "./auth";
@@ -218,6 +219,9 @@ export async function rescheduleManagedBooking(token: string, day: string, time:
   const startsAt = zonedToUtc(day, mins, b.timezone);
   if (!inOnlineWindow({ startsAt, now: new Date(), minNoticeMin: b.minNoticeMin, maxDays: b.maxDays, day, today: todayIn(b.timezone) })) {
     throw new BookingError("outside_hours", "Bu saat artık uygun değil, lütfen başka bir saat seçin");
+  }
+  if (!(await limit("publicReschedulePerBooking", b.id))) {
+    throw new BookingError("in_past", "Bu randevunun saati bugün çok kez değiştirildi. Lütfen salonu arayın");
   }
   await rescheduleAppointment(b.tenantId, b.id, { startsAt, enforceHours: true, userId: null, via: "web" });
   return b;

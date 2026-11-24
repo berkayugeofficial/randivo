@@ -4,6 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { pushSubscriptions } from "@/db/schema";
 import { env } from "./env";
+import { isAllowedPushEndpoint } from "./push-endpoint";
 
 let configured = false;
 function configure() {
@@ -25,6 +26,8 @@ export async function notifyTenant(tenantId: string, payload: PushPayload) {
     const dead: string[] = [];
     await Promise.all(
       subs.map(async (s) => {
+        // Eski/kotu niyetli kayit: bilinen push servisi degilse istek atma, sil
+        if (!isAllowedPushEndpoint(s.endpoint)) { dead.push(s.id); return; }
         try {
           await sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },

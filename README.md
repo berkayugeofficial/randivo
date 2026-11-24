@@ -77,12 +77,15 @@ Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed
 | Geçersiz/kötü niyetli girdi | Tüm girdiler sunucuda zod ile doğrulanır; veritabanında CHECK kısıtları; istek gövdesi boyut sınırı. |
 | Sesli API kötüye kullanımı | Salon başına iptal edilebilir 256 bit API anahtarı (özeti saklanır); iptal/listeleme sadece arayan numaraya ait randevularda. |
 | Denetim | Değiştirilemez `audit_logs` (uygulama rolü sadece ekleyip okuyabilir); loglarda telefon numaraları maskelenir. |
-| Diğer | HSTS (üretim), `nosniff`, sıkı `Permissions-Policy`, `poweredByHeader` kapalı, hata mesajlarında iç detay yok. |
+| IP sahteciliği | Rate limit için `X-Forwarded-For`'un istemcinin yazabildiği ilk değerine güvenilmez; `CLIENT_IP_HEADER`, `x-real-ip` ya da son proxy'nin eklediği değer kullanılır. |
+| SSRF | Push abonelik adresi sadece bilinen tarayıcı push servisleri olabilir (FCM, Mozilla, Apple, WNS); bildirim tıklaması yalnızca kendi sitemize yönlenir. |
+| İş kuralları | "Tamamlandı/Gelmedi" sunucuda da saat kuralına bağlı; müşteri bir randevunun saatini günde en fazla 3 kez değiştirebilir; telefon asistanı geçmiş/60 günden ileri tarihe randevu vermez, geçmiş randevuyu onaylayıp iptal edemez. |
+| Diğer | HSTS (üretim), `nosniff`, sıkı `Permissions-Policy`, `poweredByHeader` kapalı, hata mesajlarında iç detay yok, sağlık ucunda iş verisi yok. Tünel (geliştirme) izinleri üretimde kapalı. |
 
 ### Üretime çıkmadan önce
 
 - HTTPS zorunlu (Vercel, Cloudflare veya nginx arkasında). `APP_ORIGIN`'i gerçek alan adıyla güncelleyin.
-- Uygulamayı güvenilir bir ters proxy arkasında çalıştırın (IP tabanlı limitler `x-forwarded-for`'a dayanır).
+- Uygulamayı güvenilir bir ters proxy arkasında çalıştırın ve istemci IP'sinin hangi başlıkta geldiğini `CLIENT_IP_HEADER` ile belirtin (Cloudflare: `cf-connecting-ip`; Vercel/nginx: `x-real-ip`). IP tabanlı limitler buna dayanır.
 - `.env.local` içeriğini platformun gizli değişken yöneticisine taşıyın; asla commit etmeyin.
 - Otomatik veritabanı yedeklemesi ve geri dönüş testi.
 - Bağımlılık taraması (`npm audit`, Dependabot) ve canlıya çıkmadan önce bağımsız sızma testi (pentest).

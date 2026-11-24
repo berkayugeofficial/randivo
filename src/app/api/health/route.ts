@@ -16,8 +16,8 @@ export async function GET() {
       {
         ok: !schedulerDown,
         db: "ok",
+        // Salon sayisi gibi is verisi disariya verilmez
         reminders: {
-          activeSalons: h.reminderTenants,
           lastOkAt: h.lastOkAt?.toISOString() ?? null,
           lastRunFailed: !!h.lastError,
           stale: h.stale,

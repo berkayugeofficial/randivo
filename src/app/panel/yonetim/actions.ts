@@ -1,11 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq, gt, lt } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
-import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
+import { appointments, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { action, done, fail, zName, zOptText, zPassword, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { hashPassword, sha256 } from "@/lib/auth";
 import { BookingError, pgCode } from "@/lib/booking";
@@ -111,12 +111,18 @@ export const addStaffAction = action({ owner: true, schema: z.object({ name: zNa
 export const toggleStaffAction = action(
   { owner: true, schema: z.object({ id: zUuid, active: z.enum(["1", "0"]) }) },
   async (user, d) => {
-    await withTenant(user.tenantId, async (tx) => {
+    const upcoming = await withTenant(user.tenantId, async (tx) => {
       await tx.update(staff).set({ active: d.active === "1" }).where(eq(staff.id, d.id));
       await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "staff.toggle", entity: "staff", entityId: d.id, meta: { active: d.active } });
+      if (d.active === "1") return 0;
+      const [r] = await tx.select({ n: count() }).from(appointments)
+        .where(and(eq(appointments.staffId, d.id), eq(appointments.status, "booked"), gt(appointments.startsAt, new Date())));
+      return r?.n ?? 0;
     });
     revalidatePath(PATH);
-    return done("Güncellendi");
+    return upcoming
+      ? done(`Berber pasif yapıldı. Dikkat: ${upcoming} bekleyen randevusu var; takvimden başka berbere alın veya iptal edin.`)
+      : done("Güncellendi");
   },
 );
 
@@ -170,19 +176,26 @@ export const addTimeOffAction = action(
   },
   async (user, d) => {
     if (d.toDay < d.fromDay) return fail("Bitiş tarihi başlangıçtan önce olamaz");
-    await withTenant(user.tenantId, async (tx) => {
+    const existing = await withTenant(user.tenantId, async (tx) => {
       const [t] = await tx.select({ tz: tenants.timezone }).from(tenants).where(eq(tenants.id, user.tenantId));
-      await tx.insert(timeOff).values({
-        tenantId: user.tenantId,
-        staffId: d.staffId || null,
-        startsAt: zonedToUtc(d.fromDay, 0, t!.tz),
-        endsAt: zonedToUtc(addDays(d.toDay, 1), 0, t!.tz),
-        reason: d.reason,
-      });
+      const startsAt = zonedToUtc(d.fromDay, 0, t!.tz);
+      const endsAt = zonedToUtc(addDays(d.toDay, 1), 0, t!.tz);
+      await tx.insert(timeOff).values({ tenantId: user.tenantId, staffId: d.staffId || null, startsAt, endsAt, reason: d.reason });
       await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "timeoff.create", entity: "time_off" });
+      // Bu araliktaki bekleyen randevular kendiliginden iptal edilmez: sahibe haber ver
+      const [r] = await tx
+        .select({ n: count() })
+        .from(appointments)
+        .where(and(
+          eq(appointments.status, "booked"), lt(appointments.startsAt, endsAt), gt(appointments.endsAt, startsAt),
+          d.staffId ? eq(appointments.staffId, d.staffId) : undefined,
+        ));
+      return r?.n ?? 0;
     });
     revalidatePath(PATH);
-    return done("Kapalı gün eklendi");
+    return existing
+      ? done(`Kapalı gün eklendi. Dikkat: bu tarihlerde ${existing} bekleyen randevu var; takvimden müşterileri arayıp saatini değiştirin veya iptal edin.`)
+      : done("Kapalı gün eklendi");
   },
 );
 
@@ -223,7 +236,7 @@ export const addUserAction = action(
     schema: z.object({
       name: zName,
       email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
-      password: z.string().min(10, "En az 10 karakter").max(200),
+      password: zPassword,
       role: z.enum(["staff", "owner"]),
     }),
   },

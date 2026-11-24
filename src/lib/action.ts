@@ -63,5 +63,11 @@ function isNextControlFlow(err: unknown) {
 // Ortak alan semalari
 export const zUuid = z.string().uuid("Geçersiz seçim");
 export const zName = z.string().trim().min(1, "Zorunlu").max(120, "Çok uzun");
+/** Tum hesaplar icin ayni sifre kurali (kayit, sifre sifirlama, ekip hesabi) */
+export const zPassword = z
+  .string()
+  .min(10, "Şifre en az 10 karakter olmalı")
+  .max(200)
+  .refine((p) => /[a-zA-Z]/.test(p) && /\d/.test(p), "Şifre harf ve rakam içermeli");
 export const zOptText = (max: number) =>
   z.string().trim().max(max, "Çok uzun").optional().transform((v) => (v ? v : null));

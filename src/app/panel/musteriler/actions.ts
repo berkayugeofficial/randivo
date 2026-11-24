@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { appointments, customers } from "@/db/schema";
@@ -142,8 +142,10 @@ export const deleteCustomerAction = action({ owner: true, schema: z.object({ id:
     } else {
       // Benzersiz, gecerli formatta ama gercek olmayan numara (+000 araligi kullanilmaz; +99 atanmamis ulke kodu)
       const anon = "+99" + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 1000)).padStart(3, "0");
-      await tx.update(customers).set({ name: "Silinmiş müşteri", phone: anon, notes: null }).where(eq(customers.id, d.id));
-      await tx.update(appointments).set({ notes: null }).where(and(eq(appointments.customerId, d.id), ne(appointments.status, "booked")));
+      await tx.update(customers).set({ name: "Silinmiş müşteri", phone: anon, notes: null, reminderOptOut: true }).where(eq(customers.id, d.id));
+      // Bekleyen randevular iptal edilir: kisisi silinmis randevu takvimde kalmasin, saat bosa ciksin
+      await tx.update(appointments).set({ status: "cancelled" }).where(and(eq(appointments.customerId, d.id), eq(appointments.status, "booked")));
+      await tx.update(appointments).set({ notes: null }).where(eq(appointments.customerId, d.id));
     }
     await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: n ? "customer.anonymize" : "customer.delete", entity: "customer", entityId: d.id });
   });
@@ -219,6 +221,6 @@ export const setReminderOptOutAction = action(
       await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "customer.reminder_opt_out", entity: "customer", entityId: d.id, meta: { optOut: d.optOut } });
     });
     revalidatePath(`${PATH}/${d.id}`);
-    return done(d.optOut === "1" ? "Bu müşteri artık hatırlatma için aranmayacak" : "Hatırlatma aramaları tekrar açıldı");
+    return done(d.optOut === "1" ? "Bu müşteriye artık otomatik hatırlatma gönderilmeyecek" : "Otomatik hatırlatma tekrar açıldı");
   },
 );

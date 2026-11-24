@@ -91,16 +91,18 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             <input type="hidden" name="optOut" value={c.reminderOptOut ? "0" : "1"} />
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-sm font-medium">Hatırlatma araması</p>
-                <p className="text-xs text-fg-3">{c.reminderOptOut ? "Müşteri aranmak istemiyor; yapay zeka bu numarayı aramaz." : "Randevudan önce yapay zeka ile aranabilir."}</p>
+                <p className="text-sm font-medium">Otomatik hatırlatma</p>
+                <p className="text-xs text-fg-3">{c.reminderOptOut ? "Müşteri istemiyor; bu numaraya hatırlatma SMS'i gönderilmez." : "Randevudan önce hatırlatma SMS'i gönderilir."}</p>
               </div>
-              <button type="submit" className="btn btn-secondary btn-sm shrink-0">{c.reminderOptOut ? "Tekrar aç" : "Aranmasın"}</button>
+              <button type="submit" className="btn btn-secondary btn-sm shrink-0">{c.reminderOptOut ? "Tekrar aç" : "Gönderilmesin"}</button>
             </div>
           </ActionForm>
           {owner && (
             <ActionForm
               action={deleteCustomerAction}
-              confirm={history.length ? "Bu müşterinin kişisel bilgileri silinecek (randevu geçmişi isimsiz olarak kalır). Emin misiniz?" : "Müşteri kalıcı olarak silinsin mi?"}
+              confirm={history.length
+                ? "Bu müşterinin kişisel bilgileri silinecek, bekleyen randevuları iptal edilecek (geçmiş randevular isimsiz kalır). Emin misiniz?"
+                : "Müşteri kalıcı olarak silinsin mi?"}
               className="mt-5 border-t border-line pt-4"
             >
               <input type="hidden" name="id" value={c.id} />

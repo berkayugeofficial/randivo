@@ -10,7 +10,7 @@ import { env } from "@/lib/env";
 import { passwordResetMail, sendMail } from "@/lib/mail";
 import { limit } from "@/lib/rate-limit";
 import { clientIp, userAgent } from "@/lib/request";
-import { done, fail, formToObject, zodErrors, type ActionResult } from "@/lib/action";
+import { done, fail, formToObject, zPassword, zodErrors, type ActionResult } from "@/lib/action";
 import { pgCode } from "@/lib/booking";
 
 const loginSchema = z.object({
@@ -43,11 +43,7 @@ const registerSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/, "Sadece küçük harf, rakam ve tire (3-50 karakter)"),
   ownerName: z.string().trim().min(1, "Zorunlu").max(120),
   email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
-  password: z
-    .string()
-    .min(10, "Şifre en az 10 karakter olmalı")
-    .max(200)
-    .refine((p) => /[a-zA-Z]/.test(p) && /\d/.test(p), "Şifre harf ve rakam içermeli"),
+  password: zPassword,
 });
 
 export async function registerAction(_: ActionResult, fd: FormData): Promise<ActionResult> {

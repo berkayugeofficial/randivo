@@ -13,7 +13,7 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] ?? n;
 export function reminderMessage(p: { name: string; salon: string; dayLong: string; time: string; service: string; link?: string }) {
   return `Merhaba ${firstName(p.name)}, ${p.salon} olarak ${p.dayLong} saat ${p.time} ${p.service} randevunuzu hatırlatmak isteriz. ` +
     (p.link
-      ? `Gelecekseniz veya iptal etmek isterseniz: ${p.link}`
+      ? `Onaylamak, saatini değiştirmek veya iptal etmek için: ${p.link}`
       : `Gelemeyecekseniz lütfen bize haber verin. Görüşmek üzere!`);
 }
 

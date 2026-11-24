@@ -1,14 +1,12 @@
 import "server-only";
 import { headers } from "next/headers";
+import { ipFromHeaders } from "./client-ip";
 
-/**
- * Istemci IP'si. Uretimde guvenilir bir ters proxy (Vercel, Cloudflare, nginx) arkasinda calistirin;
- * aksi halde x-forwarded-for istemci tarafindan sahte gonderilebilir.
- */
+export { ipFromHeaders };
+
+/** Istemci IP'si; hangi basliga guvenildigi icin bkz. client-ip.ts */
 export async function clientIp(): Promise<string> {
-  const h = await headers();
-  const xff = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return (xff || h.get("x-real-ip") || "unknown").slice(0, 64);
+  return ipFromHeaders(await headers());
 }
 
 export async function userAgent(): Promise<string> {

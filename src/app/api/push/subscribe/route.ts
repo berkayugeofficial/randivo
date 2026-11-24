@@ -5,9 +5,10 @@ import { pushSubscriptions } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { json, readJson, sameOrigin } from "@/lib/http";
 import { limit } from "@/lib/rate-limit";
+import { isAllowedPushEndpoint } from "@/lib/push-endpoint";
 
 const subSchema = z.object({
-  endpoint: z.string().url().startsWith("https://").max(1000),
+  endpoint: z.string().max(1000).refine(isAllowedPushEndpoint, "Bilinmeyen push servisi"),
   keys: z.object({ p256dh: z.string().min(10).max(200), auth: z.string().min(10).max(100) }),
 });
 

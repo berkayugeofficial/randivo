@@ -55,16 +55,21 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
       // Saat dilimi parametresi SELECT ve GROUP BY'da ayri baglandigi icin sutun sirasiyla grupla
       .groupBy(sql`1`);
 
-    const sumCompleted = async (from: string, toExclusive: string) =>
+    const sumCompleted = async (from: string, until: string | Date) =>
       (await tx
         .select({ s: sql<number>`coalesce(sum(${appointments.priceCents}), 0)`.mapWith(Number) })
         .from(appointments)
-        .where(and(eq(appointments.status, "completed"), gte(appointments.startsAt, zonedToUtc(from, 0, tz)), lt(appointments.startsAt, zonedToUtc(toExclusive, 0, tz)))))[0]?.s ?? 0;
+        .where(and(
+          eq(appointments.status, "completed"),
+          gte(appointments.startsAt, zonedToUtc(from, 0, tz)),
+          lt(appointments.startsAt, typeof until === "string" ? zonedToUtc(until, 0, tz) : until),
+        )))[0]?.s ?? 0;
 
     return {
       dayRows,
       series,
-      lastWeekAmount: await sumCompleted(lastWeek, addDays(lastWeek, 1)),
+      // Bugun icin gecen haftanin AYNI SAATINE kadar olan kazancla karsilastir (gun bitmeden "%100 dusus" gostermesin)
+      lastWeekAmount: await sumCompleted(lastWeek, day === today ? new Date(Date.now() - 7 * 86_400_000) : addDays(lastWeek, 1)),
       monthAmount: await sumCompleted(monthStart, addDays(day, 1)),
     };
   });
@@ -137,7 +142,7 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
                 </span>
               ) : null}
               <span className="text-fg-3">
-                Geçen hafta aynı gün: <span className="tabular font-medium text-fg-2">{tl(r.lastWeekAmount)}</span>
+                {day === today ? "Geçen hafta bu saate kadar" : "Geçen hafta aynı gün"}: <span className="tabular font-medium text-fg-2">{tl(r.lastWeekAmount)}</span>
               </span>
             </div>
           </div>

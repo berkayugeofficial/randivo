@@ -3,6 +3,7 @@ import { db } from "@/db/client";
 import { sha256 } from "@/lib/auth";
 import { json, readJson } from "@/lib/http";
 import { limit } from "@/lib/rate-limit";
+import { ipFromHeaders } from "@/lib/request";
 import { callerFrom, isToolName, runTool } from "@/lib/voice";
 import { handleCallEnded } from "@/lib/reminders";
 
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
  *             -> { result }
  */
 export async function POST(req: Request) {
-  const ip = (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown").slice(0, 64);
+  const ip = ipFromHeaders(req.headers);
   if (!(await limit("voiceAuthPerIp", ip))) return json({ error: "rate_limited" }, 429);
 
   const auth = req.headers.get("authorization");

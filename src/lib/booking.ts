@@ -3,6 +3,7 @@ import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
 import { appointments, customers, services, staff, tenants, timeOff, workingHours } from "@/db/schema";
 import { computeSlots, type Slot } from "./availability";
+import { outcomeButtons } from "./appointment-status";
 import { addDays, formatDayLong, formatTime, localDay, weekdayOf, zonedToUtc } from "./time";
 import { audit } from "./audit";
 import { notifyTenant } from "./push";
@@ -10,7 +11,7 @@ import { maskPhone } from "./phone";
 import { sameName } from "./names";
 
 export class BookingError extends Error {
-  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past" | "name_required", message: string) {
+  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past" | "name_required" | "not_allowed", message: string) {
     super(message);
   }
 }
@@ -174,6 +175,14 @@ export async function setAppointmentStatus(
   const res = await withTenant(tenantId, async (tx) => {
     const [before] = await tx.select().from(appointments).where(eq(appointments.id, id));
     if (!before) throw new BookingError("not_found", "Randevu bulunamadı");
+    // Sonuc sadece bekleyen randevuya ve saati geldiyse girilir (ekrandaki dugmelerle ayni kural; istek elle de gonderilse)
+    if (status === "completed" || status === "no_show") {
+      if (before.status !== "booked") throw new BookingError("not_allowed", "Önce randevuyu geri alın");
+      const can = outcomeButtons(before.startsAt, new Date());
+      if (status === "completed" && !can.complete) throw new BookingError("not_allowed", "Randevu saati gelmeden tamamlandı yapılamaz");
+      if (status === "no_show" && !can.noShow) throw new BookingError("not_allowed", "Randevu saati gelmeden gelmedi yapılamaz");
+    }
+    if (status === before.status) return { before, tz: (await getTenantSettings(tx, tenantId)).timezone };
     try {
       await tx.update(appointments).set({ status }).where(eq(appointments.id, id));
     } catch (err) {

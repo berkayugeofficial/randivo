@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff, workingHours } from "@/db/schema";
@@ -13,6 +13,8 @@ import { addDays, formatDayLong, formatTime, hhmmToMinutes, isValidDay, localDay
  * Guvenlik: her arac kiraci baglaminda calisir; iptal/listeleme sadece arayan numaraya ait randevularda yapilir.
  */
 export type VoiceCtx = { tenantId: string; callerPhone: string | null };
+/** Telefonla en fazla kac gun ileriye randevu verilir */
+const MAX_VOICE_DAYS = 60;
 
 const fold = (s: string) =>
   s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i").replace(/\s+/g, " ").trim();
@@ -124,7 +126,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         const day = parseDay(args.date!, tz);
         if (!day) return "HATA: tarih YYYY-AA-GG biciminde olmali (or. 2026-11-25).";
         if (day < todayIn(tz)) return "Gecmis bir tarihe randevu verilemez.";
-        if (day > addDays(todayIn(tz), 60)) return "En fazla 60 gun sonrasi icin randevu alinabilir.";
+        if (day > addDays(todayIn(tz), MAX_VOICE_DAYS)) return `En fazla ${MAX_VOICE_DAYS} gun sonrasi icin randevu alinabilir.`;
         const svc = resolveByName(c.services, args.service);
         if (!svc || Array.isArray(svc)) return pickMsg("hizmet", Array.isArray(svc) && svc.length ? svc : c.services);
         let staffId: string | undefined;
@@ -152,6 +154,8 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         const day = parseDay(args.date!, tz);
         const min = hhmmToMinutes(args.time!.padStart(5, "0"));
         if (!day || min === null) return "HATA: tarih YYYY-AA-GG, saat SS:DD biciminde olmali.";
+        if (day < todayIn(tz)) return "Gecmis bir tarihe randevu verilemez.";
+        if (day > addDays(todayIn(tz), MAX_VOICE_DAYS)) return `En fazla ${MAX_VOICE_DAYS} gun sonrasi icin randevu alinabilir.`;
         const svc = resolveByName(c.services, args.service);
         if (!svc || Array.isArray(svc)) return pickMsg("hizmet", Array.isArray(svc) && svc.length ? svc : c.services);
         let staffId: string | undefined;
@@ -232,7 +236,10 @@ async function ownedAppointment(ctx: VoiceCtx, id: string) {
     const [row] = await tx.select({ id: appointments.id, reminderStatus: appointments.reminderStatus })
       .from(appointments)
       .innerJoin(customers, eq(customers.id, appointments.customerId))
-      .where(and(eq(appointments.id, id), eq(customers.phone, ctx.callerPhone!), eq(appointments.status, "booked")));
+      .where(and(
+        eq(appointments.id, id), eq(customers.phone, ctx.callerPhone!), eq(appointments.status, "booked"),
+        gt(appointments.startsAt, new Date()), // gecmis randevu telefonla onaylanamaz/iptal edilemez
+      ));
     return row;
   });
 }

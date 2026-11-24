@@ -9,8 +9,8 @@ self.addEventListener("push", (event) => {
   } catch {
     /* gecersiz yuk */
   }
-  // Sadece kendi sitemize yonlendir
-  const url = typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/panel";
+  // Sadece kendi sitemize yonlendir ("//baska-site.com" ve "/\baska-site.com" baska siteye gider: reddet)
+  const url = typeof data.url === "string" && /^\/(?![/\\])/.test(data.url) ? data.url : "/panel";
   event.waitUntil(
     self.registration.showNotification(String(data.title).slice(0, 100), {
       body: String(data.body).slice(0, 300),

@@ -2,9 +2,9 @@ import Link from "next/link";
 import clsx from "clsx";
 import { and, asc, eq, gt, lt } from "drizzle-orm";
 import {
-  Ban, BellOff, BellRing, CalendarX2, Check, CheckCheck, ChevronLeft, ChevronRight, Globe, PhoneCall, PhoneMissed, PhoneOff, Plus, StickyNote, Undo2, UserX,
-  type LucideIcon,
+  Ban, BellRing, CalendarClock, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, StickyNote, Undo2, UserRound, UserX,
 } from "lucide-react";
+import { displayStatus, outcomeButtons } from "@/lib/appointment-status";
 import { CallButton, WhatsAppButton } from "@/components/contact-buttons";
 import { greetingMessage, reminderMessage } from "@/lib/whatsapp";
 import { withTenant } from "@/db/client";
@@ -15,28 +15,12 @@ import { bookingLink } from "@/lib/booking-link";
 import { addDays, formatDayLong, formatTime, isValidDay, localDay, todayIn, weekdayOf, zonedToUtc } from "@/lib/time";
 import { ActionForm } from "@/components/action-form";
 import { DayPicker } from "@/components/day-picker";
-import { Avatar, Badge, EmptyState, PageHeader, tl, type Tone } from "@/components/ui";
+import { Avatar, Badge, PageHeader, tl } from "@/components/ui";
 import { remindNowAction, setStatusAction } from "./actions";
-
-// Yapay zeka hatirlatma aramasinin durumu
-const REMINDER: Record<string, [string, Tone, LucideIcon]> = {
-  calling: ["Aranıyor", "ai", PhoneCall],
-  reached: ["Hatırlatıldı", "neutral", BellRing],
-  confirmed: ["Onayladı", "ok", CheckCheck],
-  cancelled: ["Telefonda iptal etti", "bad", PhoneOff],
-  no_answer: ["Ulaşılamadı", "warn", PhoneMissed],
-  failed: ["Arama başarısız", "warn", PhoneMissed],
-  opted_out: ["Aranmak istemiyor", "neutral", BellOff],
-};
 
 export const metadata = { title: "Takvim" };
 
-const STATUS: Record<string, { label: string; tone: Tone; bar: string }> = {
-  booked: { label: "Bekliyor", tone: "brand", bar: "bg-brand" },
-  completed: { label: "Tamamlandı", tone: "ok", bar: "bg-ok" },
-  cancelled: { label: "İptal", tone: "neutral", bar: "bg-line-strong" },
-  no_show: { label: "Gelmedi", tone: "warn", bar: "bg-warn" },
-};
+const BAR: Record<string, string> = { booked: "bg-brand", completed: "bg-ok", cancelled: "bg-line-strong", no_show: "bg-warn" };
 const SHORT_DAYS = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ gun?: string; hata?: string }> }) {
@@ -57,7 +41,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         id: appointments.id, startsAt: appointments.startsAt, endsAt: appointments.endsAt, status: appointments.status,
         source: appointments.source, notes: appointments.notes, staffId: appointments.staffId, priceCents: appointments.priceCents,
         customerName: customers.name, customerPhone: customers.phone, serviceName: services.name,
-        reminderStatus: appointments.reminderStatus, optOut: customers.reminderOptOut,
+        reminderStatus: appointments.reminderStatus, optOut: customers.reminderOptOut, customerId: customers.id,
+        confirmedAt: appointments.confirmedAt, smsStatus: appointments.smsStatus, waRemindedAt: appointments.waRemindedAt,
       })
       .from(appointments)
       .innerJoin(customers, eq(customers.id, appointments.customerId))
@@ -135,7 +120,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
       {/* Gun ozeti */}
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
         <MiniStat label="Randevu" value={String(active.length)} />
-        <MiniStat label="Bekleyen" value={String(pending.length)} />
+        <MiniStat label="Kalan" value={String(pending.length)} />
         {owner ? <MiniStat label="Kazanç" value={tl(earned)} href={`/panel/kazanc?gun=${day}`} /> : <MiniStat label="Tamamlanan" value={String(rows.filter((r) => r.status === "completed").length)} />}
       </div>
 
@@ -152,75 +137,82 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                 <span className="text-xs text-fg-3">{list.filter((r) => r.status !== "cancelled").length} randevu</span>
               </header>
               {list.length === 0 ? (
-                <EmptyState
-                  icon={CalendarX2}
-                  title="Randevu yok"
-                  description="Bu gün için kayıtlı randevu bulunmuyor."
-                  action={<Link href={`/panel/randevu/yeni?gun=${day}`} className="btn btn-secondary btn-sm"><Plus className="size-4" />Randevu ekle</Link>}
-                />
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <p className="text-[13px] text-fg-3">Bu gün randevu yok</p>
+                  {day >= today && (
+                    <Link href={`/panel/randevu/yeni?gun=${day}`} className="btn btn-ghost btn-sm"><Plus className="size-4" />Randevu ekle</Link>
+                  )}
+                </div>
               ) : (
                 <ul className="divide-y divide-line">
                   {list.map((r) => {
-                    const st = STATUS[r.status]!;
+                    const bar = BAR[r.status]!;
+                    const ds = displayStatus(r, now);
                     const dim = r.status === "cancelled";
+                    const btn = outcomeButtons(r.startsAt, now);
+                    // Saati gelmis ama sonucu girilmemis randevu acik gelir: tek dokunusla "Tamamlandi"
+                    const openByDefault = r.status === "booked" && btn.complete && day === today;
                     return (
-                      <li key={r.id} className="flex gap-3 px-4 py-3.5">
-                        <div className="w-12 shrink-0 pt-0.5 text-right">
-                          <p className={clsx("tabular text-[15px] font-semibold", dim && "text-fg-3 line-through")}>{formatTime(r.startsAt, tz)}</p>
-                          <p className="tabular text-xs text-fg-3">{formatTime(r.endsAt, tz)}</p>
-                        </div>
-                        <span className={clsx("w-1 shrink-0 rounded-full", st.bar)} aria-hidden />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
+                      <li key={r.id}>
+                        <details className="group" open={openByDefault}>
+                          <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 transition hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
+                            <div className="w-11 shrink-0 text-right">
+                              <p className={clsx("tabular text-[15px] leading-5 font-semibold", dim && "text-fg-3 line-through")}>{formatTime(r.startsAt, tz)}</p>
+                              <p className="tabular text-[11px] text-fg-3">{formatTime(r.endsAt, tz)}</p>
+                            </div>
+                            <span className={clsx("h-9 w-1 shrink-0 rounded-full", bar)} aria-hidden />
+                            <div className="min-w-0 flex-1">
                               <p className={clsx("truncate font-medium", dim && "text-fg-3")}>{r.customerName}</p>
-                              <p className="truncate text-[13px] text-fg-3">
-                                {r.serviceName}{owner && <> · <span className="tabular">{tl(r.priceCents)}</span></>}
+                              <div className="mt-0.5 flex items-center gap-2">
+                                <p className="min-w-0 flex-1 truncate text-[13px] text-fg-3">
+                                  {r.serviceName}
+                                  {owner && <> · <span className="tabular">{tl(r.priceCents)}</span></>}
+                                  {r.source === "web" && <> · Online</>}
+                                  {r.source === "voice" && <> · Telefon asistanı</>}
+                                  {r.notes && <StickyNote className="ml-1.5 inline size-3 align-[-1px]" aria-label="Not var" />}
+                                </p>
+                                <Badge tone={ds.tone}>{ds.label}</Badge>
+                              </div>
+                            </div>
+                            <ChevronDown className="size-4 shrink-0 text-fg-3 transition group-open:rotate-180" aria-hidden />
+                          </summary>
+
+                          <div className="space-y-2.5 pr-4 pb-3.5 pl-[4.75rem]">
+                            {r.notes && (
+                              <p className="flex items-start gap-1.5 text-[13px] text-fg-2">
+                                <StickyNote className="mt-0.5 size-3.5 shrink-0 text-fg-3" />{r.notes}
                               </p>
-                            </div>
-                            <div className="flex shrink-0 flex-col items-end gap-1">
-                              <Badge tone={st.tone}>{st.label}</Badge>
-                              {r.source === "voice" && <Badge tone="ai" icon={PhoneCall}>AI</Badge>}
-                              {r.source === "web" && <Badge tone="brand" icon={Globe}>Online</Badge>}
-                              {r.reminderStatus && REMINDER[r.reminderStatus] && (
-                                <Badge tone={REMINDER[r.reminderStatus]![1]} icon={REMINDER[r.reminderStatus]![2]}>{REMINDER[r.reminderStatus]![0]}</Badge>
-                              )}
-                            </div>
-                          </div>
-                          {r.notes && (
-                            <p className="mt-1.5 flex items-start gap-1.5 text-[13px] text-fg-2">
-                              <StickyNote className="mt-0.5 size-3.5 shrink-0 text-fg-3" />{r.notes}
-                            </p>
-                          )}
-                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                            <CallButton phone={r.customerPhone} />
-                            <WhatsAppButton
-                              phone={r.customerPhone}
-                              iconOnly
-                              className="size-9"
-                              text={r.status === "booked" && r.startsAt > now
-                                ? reminderMessage({ name: r.customerName, salon: user.tenantName, dayLong: formatDayLong(localDay(r.startsAt, tz), tz), time: formatTime(r.startsAt, tz), service: r.serviceName, link: safeLink(r.id) })
-                                : greetingMessage({ name: r.customerName, salon: user.tenantName })}
-                            />
-                            {aiCalls && r.status === "booked" && r.startsAt.getTime() > now.getTime() + 15 * 60_000 && !r.optOut && r.reminderStatus !== "confirmed" && (
-                              <ActionForm action={remindNowAction} confirm={`${r.customerName} yapay zeka ile aranıp randevusu hatırlatılsın mı?`}>
-                                <input type="hidden" name="id" value={r.id} />
-                                <button type="submit" className="btn btn-secondary btn-sm"><BellRing className="size-3.5 text-ai" />AI ile hatırlat</button>
-                              </ActionForm>
                             )}
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             {r.status === "booked" ? (
-                              <>
-                                <StatusButton id={r.id} status="completed" label="Tamamlandı" icon={<Check className="size-3.5" />} className="btn-brand" />
-                                <StatusButton id={r.id} status="no_show" label="Gelmedi" icon={<UserX className="size-3.5" />} />
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {btn.complete && <StatusButton id={r.id} status="completed" label="Tamamlandı" icon={<Check className="size-3.5" />} className="btn-brand" />}
+                                {btn.noShow && <StatusButton id={r.id} status="no_show" label="Gelmedi" icon={<UserX className="size-3.5" />} />}
+                                <Link href={`/panel/randevu/${r.id}/degistir`} className="btn btn-secondary btn-sm"><CalendarClock className="size-3.5" />Saati değiştir</Link>
                                 <StatusButton id={r.id} status="cancelled" label="İptal" icon={<Ban className="size-3.5" />} confirm="Randevu iptal edilsin mi?" className="btn-danger" />
-                              </>
+                              </div>
                             ) : (
                               <StatusButton id={r.id} status="booked" label="Geri al" icon={<Undo2 className="size-3.5" />} className="btn-ghost" />
                             )}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <CallButton phone={r.customerPhone} />
+                              <WhatsAppButton
+                                phone={r.customerPhone}
+                                iconOnly
+                                className="size-9"
+                                text={r.status === "booked" && r.startsAt > now
+                                  ? reminderMessage({ name: r.customerName, salon: user.tenantName, dayLong: formatDayLong(localDay(r.startsAt, tz), tz), time: formatTime(r.startsAt, tz), service: r.serviceName, link: safeLink(r.id) })
+                                  : greetingMessage({ name: r.customerName, salon: user.tenantName })}
+                              />
+                              {aiCalls && r.status === "booked" && r.startsAt.getTime() > now.getTime() + 15 * 60_000 && !r.optOut && r.reminderStatus !== "confirmed" && (
+                                <ActionForm action={remindNowAction} confirm={`${r.customerName} yapay zeka ile aranıp randevusu hatırlatılsın mı?`}>
+                                  <input type="hidden" name="id" value={r.id} />
+                                  <button type="submit" className="btn btn-secondary btn-sm"><BellRing className="size-3.5 text-ai" />AI ile hatırlat</button>
+                                </ActionForm>
+                              )}
+                              <Link href={`/panel/musteriler/${r.customerId}`} className="btn btn-ghost btn-sm"><UserRound className="size-3.5" />Müşteri kartı</Link>
+                            </div>
                           </div>
-                        </div>
+                        </details>
                       </li>
                     );
                   })}

@@ -59,10 +59,12 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
   );
 }
 
-export function SubmitButton({ children, className = "btn btn-primary" }: { children: React.ReactNode; className?: string }) {
+export function SubmitButton({ children, className = "btn btn-primary", disabled }: {
+  children: React.ReactNode; className?: string; disabled?: boolean;
+}) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={className} disabled={pending}>
+    <button type="submit" className={className} disabled={pending || disabled}>
       {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>

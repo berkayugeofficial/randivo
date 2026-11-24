@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { withTenant, type Tx } from "@/db/client";
 import { appointments, customers, services, staff, tenants, timeOff, workingHours } from "@/db/schema";
 import { computeSlots, type Slot } from "./availability";
@@ -25,7 +25,8 @@ export async function getTenantSettings(tx: Tx, tenantId: string) {
 export async function findSlots(
   tx: Tx,
   tenantId: string,
-  p: { day: string; serviceId: string; staffId?: string; now?: Date },
+  /** excludeId: saati degistirilen randevu (kendi eski saati dolu sayilmaz) */
+  p: { day: string; serviceId: string; staffId?: string; now?: Date; excludeId?: string },
 ): Promise<Slot[]> {
   const t = await getTenantSettings(tx, tenantId);
   const [svc] = await tx.select().from(services).where(and(eq(services.id, p.serviceId), eq(services.active, true)));
@@ -50,7 +51,10 @@ export async function findSlots(
   const appts = await tx
     .select({ staffId: appointments.staffId, start: appointments.startsAt, end: appointments.endsAt })
     .from(appointments)
-    .where(and(eq(appointments.status, "booked"), lt(appointments.startsAt, to), gt(appointments.endsAt, from)));
+    .where(and(
+      eq(appointments.status, "booked"), lt(appointments.startsAt, to), gt(appointments.endsAt, from),
+      p.excludeId ? ne(appointments.id, p.excludeId) : undefined,
+    ));
   const offs = await tx
     .select({ staffId: timeOff.staffId, start: timeOff.startsAt, end: timeOff.endsAt })
     .from(timeOff)
@@ -187,6 +191,74 @@ export async function setAppointmentStatus(
       url: `/panel?gun=${localDay(res.before.startsAt, res.tz)}`,
     });
   }
+}
+
+export type RescheduleInput = {
+  startsAt: Date;
+  /** Verilmezse randevunun mevcut berberi */
+  staffId?: string;
+  /** true: sadece calisma saatleri icindeki bos saatlere (musteri ve "Elle saat gir" kapaliyken panel) */
+  enforceHours: boolean;
+  userId: string | null;
+  via: "panel" | "web";
+};
+
+/**
+ * Randevunun saatini (ve istenirse berberini) degistirir. Hizmet ve sure ayni kalir.
+ * Hatirlatma durumu sifirlanir ki yeni saat icin tekrar hatirlatma gitsin; musteri kendisi degistirdiyse
+ * yeni saati zaten bildigi icin "Gelecegim" sayilir.
+ * Not: SMS durumu sifirlandigi icin bu randevunun eski SMS'i aylik sayaca artik girmez (kota yaklasiktir).
+ */
+export async function rescheduleAppointment(tenantId: string, id: string, input: RescheduleInput) {
+  const res = await withTenant(tenantId, async (tx) => {
+    const t = await getTenantSettings(tx, tenantId);
+    const [a] = await tx.select().from(appointments).where(eq(appointments.id, id));
+    if (!a) throw new BookingError("not_found", "Randevu bulunamadı");
+    if (a.status !== "booked") throw new BookingError("not_found", "Sadece bekleyen randevuların saati değiştirilebilir");
+    if (input.startsAt.getTime() < Date.now() - 5 * 60_000) throw new BookingError("in_past", "Geçmiş bir saate randevu verilemez");
+    const staffId = input.staffId ?? a.staffId;
+
+    if (input.enforceHours) {
+      const day = localDay(input.startsAt, t.timezone);
+      const slots = await findSlots(tx, tenantId, { day, serviceId: a.serviceId, staffId, excludeId: a.id });
+      if (!slots.some((s) => s.startsAt.getTime() === input.startsAt.getTime())) {
+        throw new BookingError("slot_taken", "Bu saat dolu ya da çalışma saatleri dışında");
+      }
+    }
+    const [st] = await tx.select().from(staff).where(and(eq(staff.id, staffId), eq(staff.active, true)));
+    if (!st) throw new BookingError("not_found", "Berber bulunamadı");
+
+    const endsAt = new Date(input.startsAt.getTime() + (a.endsAt.getTime() - a.startsAt.getTime()));
+    const byCustomer = input.via === "web";
+    try {
+      await tx.update(appointments).set({
+        startsAt: input.startsAt, endsAt, staffId,
+        confirmedAt: byCustomer ? new Date() : null,
+        reminderStatus: byCustomer ? "confirmed" : null,
+        reminderAttempts: 0, reminderNextAt: null, reminderErrors: 0, reminderAlertedAt: null, reminderCallId: null,
+        smsStatus: null, smsAttempts: 0, smsNextAt: null, waRemindedAt: null,
+      }).where(eq(appointments.id, id));
+    } catch (err) {
+      if (pgCode(err) === "23P01") throw new BookingError("slot_taken", "Bu saat az önce doldu");
+      throw err;
+    }
+    await audit(tx, {
+      tenantId, userId: input.userId, action: "appointment.reschedule", entity: "appointment", entityId: id,
+      meta: { via: input.via, from: a.startsAt.toISOString(), to: input.startsAt.toISOString() },
+    });
+    return { tz: t.timezone, from: a.startsAt, staffName: st.name };
+  });
+
+  if (input.via === "web") {
+    const { tz, from } = res;
+    void notifyTenant(tenantId, {
+      title: "Randevu saati değişti · Müşteri",
+      body: `${formatDayLong(localDay(from, tz), tz)} ${formatTime(from, tz)} → ${formatDayLong(localDay(input.startsAt, tz), tz)} ${formatTime(input.startsAt, tz)} (${res.staffName})`,
+      url: `/panel?gun=${localDay(input.startsAt, tz)}`,
+      tag: `appt-${id}`,
+    });
+  }
+  return { day: localDay(input.startsAt, res.tz) };
 }
 
 /** Telefon numarasina ait gelecek randevular (sesli asistan iptal akisi icin) */

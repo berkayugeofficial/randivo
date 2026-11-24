@@ -91,7 +91,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
 
       <div className="space-y-5">
         {/* ---------------- Salon ---------------- */}
-        <Section id="salon" icon={Store} title="Salon ve telefon" description="Sesli asistan, müşterilerin aradığı sanal numaraya bağlanır.">
+        <Section id="salon" icon={Store} title="Salon bilgileri" description="Ad, adres ve müşterilerin aradığı numara. Sesli asistan bu numaraya bağlanır.">
           <ActionForm action={updateSalonAction} className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="label" htmlFor="name">Salon adı</label>
@@ -106,6 +106,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <select className="input" id="slotStepMin" name="slotStepMin" defaultValue={data.tenant.slotStepMin}>
                 {[5, 10, 15, 20, 30, 60].map((v) => <option key={v} value={v}>{v} dakikada bir</option>)}
               </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="address">Adres</label>
+              <textarea className="textarea" id="address" name="address" rows={2} maxLength={300} defaultValue={data.tenant.address ?? ""}
+                placeholder="Örn. Atatürk Cad. No:12, Kadıköy / İstanbul" />
+              <p className="hint">Online randevu sayfasında ve müşterinin randevu sayfasında &quot;Yol tarifi&quot; ile gösterilir.</p>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="mapsUrl">Harita bağlantısı <span className="font-normal text-fg-3">(isteğe bağlı)</span></label>
+              <input className="input" id="mapsUrl" name="mapsUrl" type="url" inputMode="url" maxLength={500} defaultValue={data.tenant.mapsUrl ?? ""}
+                placeholder="https://maps.app.goo.gl/…" />
+              <p className="hint">Google Haritalar&apos;da salonunuzu açıp &quot;Paylaş&quot; ile aldığınız bağlantı. Boş bırakırsanız adresten bulunur.</p>
             </div>
             <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
           </ActionForm>

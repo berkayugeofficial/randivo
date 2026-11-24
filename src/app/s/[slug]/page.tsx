@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Phone, Scissors } from "lucide-react";
+import { Clock, MapPin, Navigation, Phone, Scissors } from "lucide-react";
 import { findPublicTenant, publicCatalog } from "@/lib/public-booking";
+import { directionsUrl } from "@/lib/salon-info";
 import { addDays, todayIn } from "@/lib/time";
 import { EmptyState } from "@/components/ui";
 import { PublicBookingForm } from "./booking-form";
@@ -30,7 +31,7 @@ export default async function PublicBookingPage({ params }: Props) {
   const { slug } = await params;
   const t = await findPublicTenant(slug);
   if (!t) notFound();
-  const { services, staff } = await publicCatalog(t.id);
+  const { services, staff, hours } = await publicCatalog(t.id);
   const today = todayIn(t.timezone);
   const days = Array.from({ length: t.maxDays }, (_, i) => addDays(today, i));
 
@@ -53,6 +54,8 @@ export default async function PublicBookingPage({ params }: Props) {
         )}
       </header>
 
+      <SalonInfo address={t.address} mapsUrl={t.mapsUrl} hours={hours} />
+
       {services.length === 0 || staff.length === 0 ? (
         <div className="card">
           <EmptyState icon={Scissors} title="Şu an online randevu verilemiyor" description="Randevu için lütfen salonu arayın." />
@@ -63,5 +66,40 @@ export default async function PublicBookingPage({ params }: Props) {
 
       <p className="mt-8 text-center text-xs text-fg-3">Berber Randevu ile çalışır</p>
     </div>
+  );
+}
+
+/** Adres + yol tarifi + calisma saatleri */
+function SalonInfo({ address, mapsUrl, hours }: { address: string | null; mapsUrl: string | null; hours: { days: string; hours: string | null }[] }) {
+  const directions = directionsUrl(address, mapsUrl);
+  const open = hours.filter((h) => h.hours);
+  if (!address && !directions && open.length === 0) return null;
+  return (
+    <section className="card mb-4 divide-y divide-line text-sm">
+      {(address || directions) && (
+        <div className="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <MapPin className="size-4 shrink-0 text-fg-3" />
+          <p className="min-w-0 flex-1 text-fg-2">{address ?? "Konum"}</p>
+          {directions && (
+            <a href={directions} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm shrink-0">
+              <Navigation className="size-3.5" />Yol tarifi
+            </a>
+          )}
+        </div>
+      )}
+      {open.length > 0 && (
+        <div className="flex gap-3 px-4 py-3 sm:px-5">
+          <Clock className="mt-0.5 size-4 shrink-0 text-fg-3" />
+          <dl className="grid flex-1 grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            {hours.map((h) => (
+              <div key={h.days} className="contents">
+                <dt className="text-fg-3">{h.days}</dt>
+                <dd className={h.hours ? "tabular text-fg-2" : "text-fg-3"}>{h.hours ?? "Kapalı"}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+    </section>
   );
 }

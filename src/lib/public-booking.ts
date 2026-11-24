@@ -1,15 +1,16 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, gt, sql } from "drizzle-orm";
-import { db, withTenant } from "@/db/client";
-import { appointments, customers, services, staff, tenants } from "@/db/schema";
+import { db, withTenant, type Tx } from "@/db/client";
+import { appointments, customers, services, staff, tenants, workingHours } from "@/db/schema";
+import { openingHours } from "./salon-info";
 import { inOnlineWindow } from "./availability";
-import { BookingError, createAppointment, findSlots, setAppointmentStatus } from "./booking";
+import { BookingError, createAppointment, findSlots, rescheduleAppointment, setAppointmentStatus } from "./booking";
 import { sha256 } from "./auth";
 import { audit } from "./audit";
 import { appointmentIdFromToken } from "./booking-link";
 import { SIGNED_TOKEN_RE } from "./booking-link-core";
-import { formatTime, isValidDay, localDay, todayIn } from "./time";
+import { addDays, formatTime, hhmmToMinutes, isValidDay, localDay, todayIn, zonedToUtc } from "./time";
 
 /**
  * Musteriye acik online randevu. Giris yok; salon kisa adi (slug) ile bulunur ve sadece
@@ -18,6 +19,7 @@ import { formatTime, isValidDay, localDay, todayIn } from "./time";
 
 export type PublicTenant = {
   id: string; name: string; timezone: string; phoneNumber: string | null; minNoticeMin: number; maxDays: number;
+  address: string | null; mapsUrl: string | null;
 };
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/;
@@ -30,11 +32,24 @@ export async function findPublicTenant(slug: string): Promise<PublicTenant | nul
   if (!SLUG_RE.test(slug)) return null;
   const rows = await db.execute<{
     id: string; name: string; timezone: string; phone_number: string | null; min_notice_min: number; max_days: number;
+    address: string | null; maps_url: string | null;
   }>(sql`select * from public_find_tenant(${slug})`);
   const r = rows[0];
   return r
-    ? { id: r.id, name: r.name, timezone: r.timezone, phoneNumber: r.phone_number, minNoticeMin: r.min_notice_min, maxDays: r.max_days }
+    ? {
+      id: r.id, name: r.name, timezone: r.timezone, phoneNumber: r.phone_number, minNoticeMin: r.min_notice_min, maxDays: r.max_days,
+      address: r.address, mapsUrl: r.maps_url,
+    }
     : null;
+}
+
+/** Aktif berberlerin calisma saatleri (salonun acik oldugu saatleri gostermek icin) */
+async function activeHours(tx: Tx) {
+  return tx
+    .select({ weekday: workingHours.weekday, startMin: workingHours.startMin, endMin: workingHours.endMin })
+    .from(workingHours)
+    .innerJoin(staff, eq(staff.id, workingHours.staffId))
+    .where(eq(staff.active, true));
 }
 
 export async function publicCatalog(tenantId: string) {
@@ -43,6 +58,7 @@ export async function publicCatalog(tenantId: string) {
       .select({ id: services.id, name: services.name, durationMin: services.durationMin, priceCents: services.priceCents })
       .from(services).where(eq(services.active, true)).orderBy(asc(services.name)),
     staff: await tx.select({ id: staff.id, name: staff.name }).from(staff).where(eq(staff.active, true)).orderBy(asc(staff.createdAt)),
+    hours: openingHours(await activeHours(tx)),
   }));
 }
 
@@ -105,6 +121,9 @@ export type ManagedBooking = {
   serviceName: string; staffName: string; priceCents: number; canCancel: boolean; confirmed: boolean;
   /** Salon online randevu aliyor mu ("Yeni randevu al" sadece o zaman gosterilir) */
   onlineBooking: boolean;
+  address: string | null; mapsUrl: string | null;
+  /** Sadece sunucuda kullanilir (saat degistirme icin); sayfaya yazilmaz */
+  serviceId: string; staffId: string; minNoticeMin: number; maxDays: number;
 };
 
 /** Token -> randevu + salon. Iki tur baglanti: online randevuda verilen rastgele token ve SMS/WhatsApp'taki imzali token. */
@@ -133,6 +152,9 @@ export async function findManagedBooking(token: string, now = new Date()): Promi
         priceCents: appointments.priceCents, serviceName: services.name, staffName: staff.name,
         salonName: tenants.name, salonSlug: tenants.slug, salonPhone: tenants.phoneNumber, timezone: tenants.timezone,
         confirmedAt: appointments.confirmedAt, onlineBooking: tenants.onlineBookingEnabled,
+        address: tenants.address, mapsUrl: tenants.mapsUrl,
+        serviceId: appointments.serviceId, staffId: appointments.staffId,
+        minNoticeMin: tenants.onlineMinNoticeMin, maxDays: tenants.onlineMaxDays,
       })
       .from(appointments)
       .innerJoin(services, eq(services.id, appointments.serviceId))
@@ -158,6 +180,46 @@ export async function confirmManagedBooking(token: string) {
     await tx.update(appointments).set({ confirmedAt: new Date(), reminderStatus: "confirmed" }).where(eq(appointments.id, b.id));
     await audit(tx, { tenantId: b.tenantId, action: "appointment.confirm", entity: "appointment", entityId: b.id, meta: { via: "link" } });
   });
+  return b;
+}
+
+/** Musterinin yeni saat secebilecegi gunler (bugunden itibaren salonun online sinirina kadar) */
+export function rescheduleDays(b: ManagedBooking): string[] {
+  const today = todayIn(b.timezone);
+  return Array.from({ length: Math.max(1, b.maxDays) }, (_, i) => addDays(today, i));
+}
+
+/** Saat degistirme icin bos saatler: ayni hizmet, ayni berber; randevunun kendi saati bos sayilir. */
+export async function managedTimes(b: ManagedBooking, day: string, now = new Date()): Promise<string[]> {
+  if (!isValidDay(day)) return [];
+  const today = todayIn(b.timezone);
+  return withTenant(b.tenantId, async (tx) => {
+    const slots = await findSlots(tx, b.tenantId, { day, serviceId: b.serviceId, staffId: b.staffId, now, excludeId: b.id });
+    const times = new Set<string>();
+    for (const s of slots) {
+      if (localDay(s.startsAt, b.timezone) !== day) continue;
+      if (s.startsAt.getTime() === b.startsAt.getTime()) continue; // ayni saat
+      if (!inOnlineWindow({ startsAt: s.startsAt, now, minNoticeMin: b.minNoticeMin, maxDays: b.maxDays, day, today })) continue;
+      times.add(formatTime(s.startsAt, b.timezone));
+    }
+    return [...times];
+  });
+}
+
+/** Musteri randevusunun saatini kendisi degistirir (iptal ile ayni sure sinirina tabi). */
+export async function rescheduleManagedBooking(token: string, day: string, time: string) {
+  const b = await findManagedBooking(token);
+  if (!b) throw new BookingError("not_found", "Randevu bulunamadı");
+  if (!b.canCancel) {
+    throw new BookingError("in_past", `Randevuya ${CANCEL_CUTOFF_MIN} dakikadan az kaldığı için saat değiştirilemiyor. Lütfen salonu arayın`);
+  }
+  const mins = hhmmToMinutes(time);
+  if (!isValidDay(day) || mins === null) throw new BookingError("not_found", "Geçersiz saat");
+  const startsAt = zonedToUtc(day, mins, b.timezone);
+  if (!inOnlineWindow({ startsAt, now: new Date(), minNoticeMin: b.minNoticeMin, maxDays: b.maxDays, day, today: todayIn(b.timezone) })) {
+    throw new BookingError("outside_hours", "Bu saat artık uygun değil, lütfen başka bir saat seçin");
+  }
+  await rescheduleAppointment(b.tenantId, b.id, { startsAt, enforceHours: true, userId: null, via: "web" });
   return b;
 }
 

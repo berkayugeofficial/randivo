@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarCheck2, CalendarX2, CircleCheck, Clock, Phone, Scissors, UserRound } from "lucide-react";
+import { CalendarCheck2, CalendarX2, CircleCheck, Clock, MapPin, Navigation, Phone, Scissors, UserRound } from "lucide-react";
 import { env } from "@/lib/env";
-import { CANCEL_CUTOFF_MIN, findManagedBooking } from "@/lib/public-booking";
+import { CANCEL_CUTOFF_MIN, findManagedBooking, rescheduleDays } from "@/lib/public-booking";
 import { limit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
-import { formatDayLong, formatTime, localDay } from "@/lib/time";
+import { directionsUrl } from "@/lib/salon-info";
+import { formatDayLong, formatTime, localDay, todayIn } from "@/lib/time";
+import { RescheduleCard } from "./reschedule";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { CopyButton } from "@/components/copy-button";
 import { Badge, tl, type Tone } from "@/components/ui";
@@ -24,10 +26,12 @@ const STATUS: Record<string, [string, Tone]> = {
 };
 
 export default async function ManageBookingPage({ params, searchParams }: {
-  params: Promise<{ token: string }>; searchParams: Promise<{ yeni?: string }>;
+  params: Promise<{ token: string }>; searchParams: Promise<{ yeni?: string; degisti?: string }>;
 }) {
   const { token } = await params;
-  const isNew = (await searchParams).yeni === "1";
+  const sp = await searchParams;
+  const isNew = sp.yeni === "1";
+  const changed = sp.degisti === "1";
   // Token tahmin denemelerine karsi (256 bit; yine de sinirla)
   if (!(await limit("publicManagePerIp", await clientIp()))) {
     return <Shell><p className="card p-5 text-sm text-fg-2">Çok fazla istek yapıldı. Lütfen daha sonra tekrar deneyin.</p></Shell>;
@@ -38,9 +42,16 @@ export default async function ManageBookingPage({ params, searchParams }: {
   const day = localDay(b.startsAt, tz);
   const link = `${env().APP_ORIGIN}/randevum/${token}`;
   const [label, tone]: [string, Tone] = b.status === "booked" && b.confirmed ? ["Geleceğim dediniz", "ok"] : (STATUS[b.status] ?? ["", "neutral"]);
+  const directions = directionsUrl(b.address, b.mapsUrl);
 
   return (
     <Shell>
+      {changed && b.status === "booked" && (
+        <div className="mb-4 rounded-2xl border border-ok/30 bg-ok-soft p-4">
+          <p className="flex items-center gap-2 font-semibold text-ok"><CalendarCheck2 className="size-5" />Randevunuzun saati değişti</p>
+          <p className="mt-1.5 text-[13px] text-fg-2">Yeni saatiniz aşağıda. Salona bildirim gitti.</p>
+        </div>
+      )}
       {isNew && b.status === "booked" && (
         <div className="mb-4 rounded-2xl border border-ok/30 bg-ok-soft p-4">
           <p className="flex items-center gap-2 font-semibold text-ok"><CalendarCheck2 className="size-5" />Randevunuz alındı</p>
@@ -64,10 +75,14 @@ export default async function ManageBookingPage({ params, searchParams }: {
           <Row icon={<Clock className="size-4" />} label="Saat"><span className="tabular">{formatTime(b.startsAt, tz)} – {formatTime(b.endsAt, tz)}</span></Row>
           <Row icon={<Scissors className="size-4" />} label="Hizmet">{b.serviceName}{b.priceCents > 0 && <span className="tabular text-fg-3"> · {tl(b.priceCents)}</span>}</Row>
           <Row icon={<UserRound className="size-4" />} label="Berber">{b.staffName}</Row>
+          {b.address && <Row icon={<MapPin className="size-4" />} label="Adres"><span className="font-normal text-fg-2">{b.address}</span></Row>}
         </dl>
       </section>
 
       <div className="mt-4 flex flex-wrap gap-2">
+        {directions && b.status === "booked" && (
+          <a href={directions} target="_blank" rel="noopener noreferrer" className="btn btn-secondary"><Navigation className="size-4" />Yol tarifi</a>
+        )}
         {b.salonPhone && (
           <a href={`tel:${b.salonPhone}`} className="btn btn-secondary"><Phone className="size-4" />Salonu ara</a>
         )}
@@ -91,6 +106,10 @@ export default async function ManageBookingPage({ params, searchParams }: {
         </div>
       )}
 
+      {b.status === "booked" && b.canCancel && (
+        <RescheduleCard token={token} days={rescheduleDays(b)} today={todayIn(tz)} initialDay={day} staffName={b.staffName} />
+      )}
+
       {b.status === "booked" && (
         <div className="card mt-4 p-4 sm:p-5">
           {b.canCancel ? (
@@ -104,7 +123,7 @@ export default async function ManageBookingPage({ params, searchParams }: {
             </>
           ) : (
             <p className="text-[13px] text-fg-3">
-              Randevuya {CANCEL_CUTOFF_MIN} dakikadan az kaldığı için online iptal edilemiyor. Değişiklik için lütfen salonu arayın.
+              Randevuya {CANCEL_CUTOFF_MIN} dakikadan az kaldığı için online iptal edilemiyor veya saati değiştirilemiyor. Değişiklik için lütfen salonu arayın.
             </p>
           )}
         </div>

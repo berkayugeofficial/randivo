@@ -8,7 +8,7 @@ import { appointments } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
 import { requireUser } from "@/lib/auth";
-import { createAppointment, findSlots, getTenantSettings, setAppointmentStatus } from "@/lib/booking";
+import { createAppointment, findSlots, getTenantSettings, rescheduleAppointment, setAppointmentStatus } from "@/lib/booking";
 import { normalizePhone } from "@/lib/phone";
 import { limit } from "@/lib/rate-limit";
 import { ReminderError, remindNow } from "@/lib/reminders";
@@ -65,17 +65,43 @@ export const createAppointmentAction = action(
   },
 );
 
-/** Yeni randevu formu icin bos saatleri getirir (salt okunur). */
-export async function getSlotsAction(input: { day: string; serviceId: string; staffId?: string }) {
+export const rescheduleAction = action(
+  {
+    schema: z.object({
+      id: zUuid,
+      staffId: zUuid,
+      day: zDay,
+      time: z.string().refine((t) => hhmmToMinutes(t) !== null, "Yeni bir saat seçin"),
+      strict: z.enum(["1", "0"]).default("1"),
+    }),
+  },
+  async (user, d) => {
+    const tz = await withTenant(user.tenantId, async (tx) => (await getTenantSettings(tx, user.tenantId)).timezone);
+    await rescheduleAppointment(user.tenantId, d.id, {
+      startsAt: zonedToUtc(d.day, hhmmToMinutes(d.time)!, tz),
+      staffId: d.staffId,
+      enforceHours: d.strict === "1",
+      userId: user.userId,
+      via: "panel",
+    });
+    revalidatePath("/panel");
+    redirect(`/panel?gun=${d.day}`);
+  },
+);
+
+/** Randevu formlari icin bos saatleri getirir (salt okunur). excludeId: saati degistirilen randevu. */
+export async function getSlotsAction(input: { day: string; serviceId: string; staffId?: string; excludeId?: string }) {
   const user = await requireUser();
   if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const, error: "Çok fazla istek" };
   const p = z
-    .object({ day: zDay, serviceId: zUuid, staffId: z.union([zUuid, z.literal("")]).optional() })
+    .object({ day: zDay, serviceId: zUuid, staffId: z.union([zUuid, z.literal("")]).optional(), excludeId: zUuid.optional() })
     .safeParse(input);
   if (!p.success) return { ok: false as const, error: "Geçersiz seçim" };
   return withTenant(user.tenantId, async (tx) => {
     const t = await getTenantSettings(tx, user.tenantId);
-    const slots = await findSlots(tx, user.tenantId, { day: p.data.day, serviceId: p.data.serviceId, staffId: p.data.staffId || undefined });
+    const slots = await findSlots(tx, user.tenantId, {
+      day: p.data.day, serviceId: p.data.serviceId, staffId: p.data.staffId || undefined, excludeId: p.data.excludeId,
+    });
     // Ayni saatte birden cok berber bossa tek saat goster
     const times = new Map<string, string>();
     for (const s of slots) {

@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Clock, LoaderCircle, Moon, Sun, Sunset } from "lucide-react";
+import { Clock } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { DayStrip, TimeGrid, dayLabel } from "@/components/slot-picker";
 import { Avatar } from "@/components/ui";
 import { publicBookAction, publicSlotsAction } from "./actions";
 
@@ -11,9 +12,6 @@ type Staff = { id: string; name: string };
 
 const fmtPrice = (c: number) =>
   new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: c % 100 === 0 ? 0 : 2 }).format(c / 100);
-const SHORT = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
-const dayLabel = (d: string) =>
-  new Intl.DateTimeFormat("tr-TR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d + "T12:00:00Z"));
 
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
@@ -50,19 +48,6 @@ export function PublicBookingForm({ slug, services, staff, days, today }: {
       else { setTimes([]); setError(r.error); }
     });
   }, [slug, serviceId, staffId, day]);
-
-  const groups = useMemo(() => {
-    const g = [
-      { label: "Sabah", icon: Sun, items: [] as string[] },
-      { label: "Öğleden sonra", icon: Sunset, items: [] as string[] },
-      { label: "Akşam", icon: Moon, items: [] as string[] },
-    ];
-    for (const t of times ?? []) {
-      const h = Number(t.slice(0, 2));
-      g[h < 12 ? 0 : h < 17 ? 1 : 2]!.items.push(t);
-    }
-    return g.filter((x) => x.items.length);
-  }, [times]);
 
   return (
     <ActionForm action={publicBookAction} className="space-y-4">
@@ -123,63 +108,12 @@ export function PublicBookingForm({ slug, services, staff, days, today }: {
       )}
 
       <Step n={n(3)} title="Gün ve saat">
-        <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
-          {days.map((d) => {
-            const sel = d === day;
-            const wd = new Date(d + "T12:00:00Z").getUTCDay();
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDay(d)}
-                aria-pressed={sel}
-                aria-label={dayLabel(d)}
-                className={clsx(
-                  "flex w-12 shrink-0 flex-col items-center rounded-xl border py-2 transition",
-                  sel ? "border-ink bg-ink text-ink-fg" : "border-line hover:border-line-strong",
-                )}
-              >
-                <span className={clsx("text-[10px] font-medium uppercase", sel ? "opacity-70" : "text-fg-3")}>{d === today ? "Bugün" : SHORT[wd]}</span>
-                <span className="tabular text-base font-semibold">{Number(d.slice(8))}</span>
-              </button>
-            );
-          })}
-        </div>
+        <DayStrip days={days} today={today} day={day} onDay={setDay} />
         <p className="mb-3 text-[13px] font-medium capitalize text-fg-2">{dayLabel(day)}</p>
-
-        {!serviceId ? (
-          <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-sm text-fg-3">Boş saatleri görmek için önce bir hizmet seçin.</p>
-        ) : loading ? (
-          <p className="flex items-center gap-2 py-6 text-sm text-fg-3"><LoaderCircle className="size-4 animate-spin" />Boş saatler yükleniyor…</p>
-        ) : error ? (
-          <p className="py-4 text-sm text-bad">{error}</p>
-        ) : times && times.length === 0 ? (
-          <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-sm text-fg-3">Bu gün için boş saat yok. Başka bir gün seçin.</p>
-        ) : (
-          <div className="space-y-4">
-            {groups.map((g) => (
-              <div key={g.label}>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-fg-3"><g.icon className="size-3.5" />{g.label}</p>
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                  {g.items.map((t) => (
-                    <button
-                      type="button"
-                      key={t}
-                      onClick={() => setTime(t)}
-                      aria-pressed={time === t}
-                      className={clsx(
-                        "tabular h-10 rounded-lg border text-sm font-medium transition",
-                        time === t ? "border-brand bg-brand text-white" : "border-line hover:border-brand hover:text-brand",
-                      )}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <TimeGrid
+          times={times} loading={loading} error={error} time={time} onTime={setTime}
+          placeholder={serviceId ? undefined : "Boş saatleri görmek için önce bir hizmet seçin."}
+        />
       </Step>
 
       <Step n={n(4)} title="Bilgileriniz">

@@ -30,6 +30,14 @@ export const updateSalonAction = action(
       name: z.string().trim().min(2).max(120),
       phoneNumber: z.string().trim().max(32).optional().default(""),
       slotStepMin: z.coerce.number().refine((v) => [5, 10, 15, 20, 30, 60].includes(v), "Geçersiz aralık"),
+      address: z.string().trim().max(300, "Adres çok uzun").optional().transform((v) => v?.replace(/\s+/g, " ") || null),
+      mapsUrl: z
+        .string()
+        .trim()
+        .max(500, "Bağlantı çok uzun")
+        .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Bağlantı https:// ile başlamalı")
+        .optional()
+        .transform((v) => v || null),
     }),
   },
   async (user, d) => {
@@ -40,7 +48,9 @@ export const updateSalonAction = action(
     }
     try {
       await withTenant(user.tenantId, async (tx) => {
-        await tx.update(tenants).set({ name: d.name, phoneNumber: phone, slotStepMin: d.slotStepMin }).where(eq(tenants.id, user.tenantId));
+        await tx.update(tenants)
+          .set({ name: d.name, phoneNumber: phone, slotStepMin: d.slotStepMin, address: d.address, mapsUrl: d.mapsUrl })
+          .where(eq(tenants.id, user.tenantId));
         await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "tenant.update", entity: "tenant", entityId: user.tenantId });
       });
     } catch (err) {

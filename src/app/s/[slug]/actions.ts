@@ -6,7 +6,8 @@ import { done, fail, formToObject, zodErrors, type ActionResult } from "@/lib/ac
 import { BookingError } from "@/lib/booking";
 import { normalizePhone } from "@/lib/phone";
 import {
-  cancelManagedBooking, confirmManagedBooking, findPublicTenant, isBookingToken, publicBook, publicTimes, SLUG_RE,
+  cancelManagedBooking, confirmManagedBooking, findManagedBooking, findPublicTenant, isBookingToken, managedTimes, publicBook, publicTimes,
+  rescheduleManagedBooking, SLUG_RE,
 } from "@/lib/public-booking";
 import { limit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
@@ -100,6 +101,40 @@ export async function confirmBookingAction(_: ActionResult, fd: FormData): Promi
   }
   revalidatePath(`/randevum/${token}`);
   return done("Teşekkürler, sizi bekliyoruz!");
+}
+
+/** Musterinin kendi randevusu icin yeni bos saatler (ayni hizmet ve berber) */
+export async function manageTimesAction(input: { token: string; day: string }) {
+  if (typeof input?.token !== "string" || !isBookingToken(input.token) || !isValidDay(String(input.day))) {
+    return { ok: false as const, error: "Geçersiz seçim" };
+  }
+  if (!(await limit("publicSlotsPerIp", await clientIp()))) return { ok: false as const, error: "Çok fazla istek. Biraz bekleyip tekrar deneyin." };
+  try {
+    const b = await findManagedBooking(input.token);
+    if (!b || !b.canCancel) return { ok: false as const, error: "Bu randevunun saati artık değiştirilemiyor" };
+    return { ok: true as const, times: await managedTimes(b, input.day) };
+  } catch (err) {
+    console.error("saat degistirme bos saat", err);
+    return { ok: false as const, error: "Boş saatler alınamadı" };
+  }
+}
+
+export async function rescheduleBookingAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
+  const token = String(fd.get("token") ?? "");
+  const day = String(fd.get("day") ?? "");
+  const time = String(fd.get("time") ?? "");
+  if (!isBookingToken(token)) return fail("Bağlantı geçersiz.");
+  if (!time) return fail("Yeni bir saat seçin.");
+  if (!(await limit("publicManagePerIp", await clientIp()))) return fail("Çok fazla istek. Daha sonra tekrar deneyin.");
+  try {
+    await rescheduleManagedBooking(token, day, time);
+  } catch (err) {
+    if (err instanceof BookingError) return fail(err.message);
+    console.error("online saat degistirme", err);
+    return fail("Saat değiştirilemedi. Lütfen salonu arayın.");
+  }
+  revalidatePath(`/randevum/${token}`);
+  redirect(`/randevum/${token}?degisti=1`);
 }
 
 export async function cancelBookingAction(_: ActionResult, fd: FormData): Promise<ActionResult> {

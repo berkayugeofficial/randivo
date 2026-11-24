@@ -31,6 +31,8 @@ export const tenants = pgTable("tenants", {
   onlineMaxDays: integer("online_max_days").notNull().default(21),
   smsReminderEnabled: boolean("sms_reminder_enabled").notNull().default(false),
   smsMonthlyLimit: integer("sms_monthly_limit").notNull().default(300),
+  address: text("address"),
+  mapsUrl: text("maps_url"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 

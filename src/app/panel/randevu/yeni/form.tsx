@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Clock, LoaderCircle, Moon, Sun, Sunset, UserCheck } from "lucide-react";
+import { Clock, LoaderCircle, UserCheck } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/action-form";
+import { DayStrip, ManualTime, Step, TimeGrid, addDays, dayLabel } from "@/components/slot-picker";
 import { Avatar } from "@/components/ui";
 import { createAppointmentAction, getSlotsAction } from "../../actions";
 import { lookupCustomerAction, searchCustomersAction, type CustomerHit } from "../../musteriler/actions";
@@ -140,27 +141,6 @@ type Svc = { id: string; name: string; durationMin: number; priceCents: number }
 type Staff = { id: string; name: string };
 
 const fmtPrice = (c: number) => new Intl.NumberFormat("tr-TR", { style: "currency", currency: "TRY", maximumFractionDigits: 0 }).format(c / 100);
-const SHORT = ["Paz", "Pzt", "Sal", "Çar", "Per", "Cum", "Cmt"];
-function addDays(day: string, n: number) {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function Step({ n, title, children, aside }: { n: number; title: string; children: React.ReactNode; aside?: React.ReactNode }) {
-  return (
-    <section className="card p-4 sm:p-5">
-      <div className="mb-3.5 flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2.5 text-[15px] font-semibold">
-          <span className="flex size-6 items-center justify-center rounded-full bg-surface-2 text-xs text-fg-2">{n}</span>
-          {title}
-        </h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 export function NewAppointmentForm({ services, staff, initialDay, today }: {
   services: Svc[]; staff: Staff[]; initialDay: string; today: string;
@@ -186,20 +166,7 @@ export function NewAppointmentForm({ services, staff, initialDay, today }: {
     });
   }, [serviceId, staffId, day]);
 
-  const groups = useMemo(() => {
-    const g = [
-      { label: "Sabah", icon: Sun, items: [] as string[] },
-      { label: "Öğleden sonra", icon: Sunset, items: [] as string[] },
-      { label: "Akşam", icon: Moon, items: [] as string[] },
-    ];
-    for (const t of times ?? []) {
-      const h = Number(t.slice(0, 2));
-      g[h < 12 ? 0 : h < 17 ? 1 : 2]!.items.push(t);
-    }
-    return g.filter((x) => x.items.length);
-  }, [times]);
-
-  const dayLabel = new Intl.DateTimeFormat("tr-TR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"));
+  const dayText = dayLabel(day);
 
   return (
     <ActionForm action={createAppointmentAction} className="space-y-4">
@@ -264,68 +231,15 @@ export function NewAppointmentForm({ services, staff, initialDay, today }: {
           </label>
         }
       >
-        <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
-          {days.map((d) => {
-            const sel = d === day;
-            const wd = new Date(d + "T12:00:00Z").getUTCDay();
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDay(d)}
-                aria-pressed={sel}
-                className={clsx(
-                  "flex w-12 shrink-0 flex-col items-center rounded-xl border py-2 transition",
-                  sel ? "border-ink bg-ink text-ink-fg" : "border-line hover:border-line-strong",
-                )}
-              >
-                <span className={clsx("text-[10px] font-medium uppercase", sel ? "opacity-70" : "text-fg-3")}>{d === today ? "Bugün" : SHORT[wd]}</span>
-                <span className="tabular text-base font-semibold">{Number(d.slice(8))}</span>
-              </button>
-            );
-          })}
-        </div>
-        <p className="mb-3 text-[13px] font-medium capitalize text-fg-2">{dayLabel}</p>
+        <DayStrip days={days} today={today} day={day} onDay={setDay} />
+        <p className="mb-3 text-[13px] font-medium capitalize text-fg-2">{dayText}</p>
 
         {manual ? (
-          <div className="max-w-[200px]">
-            <input name="time" type="time" className="input" step={300} value={time} onChange={(e) => setTime(e.target.value)} required aria-label="Saat" />
-            <p className="hint">Çalışma saatleri dışında da randevu verebilirsiniz; çakışma yine kontrol edilir.</p>
-          </div>
+          <ManualTime time={time} onTime={setTime} />
         ) : (
           <>
             <input type="hidden" name="time" value={time} />
-            {loading ? (
-              <p className="flex items-center gap-2 py-6 text-sm text-fg-3"><LoaderCircle className="size-4 animate-spin" />Boş saatler yükleniyor…</p>
-            ) : error ? (
-              <p className="py-4 text-sm text-bad">{error}</p>
-            ) : times && times.length === 0 ? (
-              <p className="rounded-xl bg-surface-2 px-4 py-6 text-center text-sm text-fg-3">Bu gün için boş saat yok. Başka bir gün seçin.</p>
-            ) : (
-              <div className="space-y-4">
-                {groups.map((g) => (
-                  <div key={g.label}>
-                    <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-fg-3"><g.icon className="size-3.5" />{g.label}</p>
-                    <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                      {g.items.map((t) => (
-                        <button
-                          type="button"
-                          key={t}
-                          onClick={() => setTime(t)}
-                          aria-pressed={time === t}
-                          className={clsx(
-                            "tabular h-10 rounded-lg border text-sm font-medium transition",
-                            time === t ? "border-brand bg-brand text-white" : "border-line hover:border-brand hover:text-brand",
-                          )}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+            <TimeGrid times={times} loading={loading} error={error} time={time} onTime={setTime} />
           </>
         )}
       </Step>
@@ -346,7 +260,7 @@ export function NewAppointmentForm({ services, staff, initialDay, today }: {
           <div className="min-w-0 pl-1">
             <p className="truncate text-sm font-semibold">{svc?.name ?? "Hizmet seçin"}</p>
             <p className="tabular truncate text-xs text-fg-3">
-              {time ? `${dayLabel} · ${time}` : "Saat seçilmedi"}{svc ? ` · ${fmtPrice(svc.priceCents)}` : ""}
+              {time ? `${dayText} · ${time}` : "Saat seçilmedi"}{svc ? ` · ${fmtPrice(svc.priceCents)}` : ""}
             </p>
           </div>
           <SubmitButton className="btn btn-primary">Randevuyu oluştur</SubmitButton>

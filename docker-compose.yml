@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: berber
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env.local icinde olmali}
+    ports:
+      - "127.0.0.1:5440:5432"
+    volumes:
+      - berber-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d berber"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  berber-db:

@@ -1,0 +1,31 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db/client";
+
+/**
+ * Veritabani tabanli sabit pencereli rate limit. Birden cok sunucu ornegi arasinda paylasilir.
+ * true => izin verildi, false => limit asildi.
+ * Yuksek trafikte Redis'e (or. Upstash) tasinabilir; arayuz ayni kalir.
+ */
+export async function rateLimit(key: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const rows = await db.execute<{ ok: boolean }>(
+    sql`select rate_limit_hit(${key}, ${limit}, ${windowSeconds}) as ok`,
+  );
+  return rows[0]?.ok === true;
+}
+
+export const LIMITS = {
+  loginPerIp: [20, 15 * 60],
+  loginPerEmail: [8, 15 * 60],
+  registerPerIp: [5, 60 * 60],
+  mutationPerUser: [120, 60],
+  voicePerTenant: [120, 60],
+  voiceAuthPerIp: [300, 60],
+  voiceBookPerCaller: [5, 60 * 60],
+  pushSubscribePerUser: [10, 60 * 60],
+} as const satisfies Record<string, readonly [number, number]>;
+
+export async function limit(name: keyof typeof LIMITS, id: string) {
+  const [n, w] = LIMITS[name];
+  return rateLimit(`${name}:${id}`, n, w);
+}

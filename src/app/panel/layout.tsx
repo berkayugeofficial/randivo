@@ -1,0 +1,103 @@
+import Link from "next/link";
+import { CalendarDays, ChartColumnBig, LogOut, Plus, Scissors, Settings, Users } from "lucide-react";
+import { requireUser } from "@/lib/auth";
+import { logoutAction } from "../auth-actions";
+import { LiveRefresh } from "@/components/live-refresh";
+import { PushToggle } from "@/components/push-toggle";
+import { SideLink, TabLink } from "@/components/nav-link";
+import { Avatar } from "@/components/ui";
+
+export default async function PanelLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  const owner = user.role === "owner";
+  const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
+
+  const nav = [
+    { href: "/panel", label: "Takvim", icon: <CalendarDays /> },
+    ...(owner ? [{ href: "/panel/kazanc", label: "Kazanç", icon: <ChartColumnBig /> }] : []),
+    { href: "/panel/musteriler", label: "Müşteriler", icon: <Users /> },
+    ...(owner ? [{ href: "/panel/yonetim", label: "Yönetim", icon: <Settings /> }] : []),
+  ];
+  // Mobil alt menude ortada "yeni randevu" dugmesi
+  const mid = Math.ceil(nav.length / 2);
+
+  return (
+    <div className="min-h-dvh lg:pl-64">
+      <LiveRefresh />
+
+      {/* ---------- Masaustu yan menu ---------- */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-line bg-bg px-3 py-4 lg:flex">
+        <Link href="/panel" className="mb-6 flex items-center gap-2.5 px-2">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-ink text-ink-fg">
+            <Scissors className="size-[18px]" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-[15px] font-semibold">{user.tenantName}</span>
+            <span className="block text-xs text-fg-3">Randevu paneli</span>
+          </span>
+        </Link>
+
+        <Link href="/panel/randevu/yeni" className="btn btn-primary mb-5 w-full">
+          <Plus className="size-4" /> Yeni randevu
+        </Link>
+
+        <nav className="flex flex-col gap-1">
+          {nav.map((n) => <SideLink key={n.href} href={n.href} icon={n.icon}>{n.label}</SideLink>)}
+        </nav>
+
+        <div className="mt-auto space-y-1 border-t border-line pt-3">
+          <PushToggle vapidKey={vapid} variant="row" />
+          <div className="flex items-center gap-3 rounded-xl px-2 py-2">
+            <Avatar name={user.name} size={32} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs text-fg-3">{owner ? "Salon sahibi" : "Çalışan"}</p>
+            </div>
+            <form action={logoutAction}>
+              <button className="icon-btn size-8" type="submit" title="Çıkış yap" aria-label="Çıkış yap">
+                <LogOut className="size-4" />
+              </button>
+            </form>
+          </div>
+        </div>
+      </aside>
+
+      {/* ---------- Mobil ust cubuk ---------- */}
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:hidden">
+        <Link href="/panel" className="flex min-w-0 items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-ink text-ink-fg">
+            <Scissors className="size-4" />
+          </span>
+          <span className="truncate text-[15px] font-semibold">{user.tenantName}</span>
+        </Link>
+        <div className="flex items-center">
+          <PushToggle vapidKey={vapid} />
+          <form action={logoutAction}>
+            <button className="icon-btn" type="submit" title="Çıkış yap" aria-label="Çıkış yap">
+              <LogOut className="size-5" />
+            </button>
+          </form>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 sm:px-6 lg:px-10 lg:pt-8 lg:pb-12">{children}</main>
+
+      {/* ---------- Mobil alt menu ---------- */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-md items-stretch">
+          {nav.slice(0, mid).map((n) => <TabLink key={n.href} href={n.href} icon={n.icon}>{n.label}</TabLink>)}
+          <div className="flex flex-1 items-center justify-center">
+            <Link
+              href="/panel/randevu/yeni"
+              aria-label="Yeni randevu"
+              className="-mt-5 flex size-14 items-center justify-center rounded-2xl bg-ink text-ink-fg shadow-pop ring-4 ring-bg transition active:scale-95"
+            >
+              <Plus className="size-6" />
+            </Link>
+          </div>
+          {nav.slice(mid).map((n) => <TabLink key={n.href} href={n.href} icon={n.icon}>{n.label}</TabLink>)}
+        </div>
+      </nav>
+    </div>
+  );
+}

@@ -1,0 +1,202 @@
+import "server-only";
+import { and, asc, eq, gt, lt, sql } from "drizzle-orm";
+import { withTenant, type Tx } from "@/db/client";
+import { appointments, customers, services, staff, tenants, timeOff, workingHours } from "@/db/schema";
+import { computeSlots, type Slot } from "./availability";
+import { addDays, formatDayLong, formatTime, localDay, weekdayOf, zonedToUtc } from "./time";
+import { audit } from "./audit";
+import { notifyTenant } from "./push";
+import { maskPhone } from "./phone";
+
+export class BookingError extends Error {
+  constructor(public code: "slot_taken" | "not_found" | "outside_hours" | "in_past", message: string) {
+    super(message);
+  }
+}
+
+export async function getTenantSettings(tx: Tx, tenantId: string) {
+  const [t] = await tx.select().from(tenants).where(eq(tenants.id, tenantId));
+  if (!t) throw new BookingError("not_found", "Salon bulunamadı");
+  return t;
+}
+
+/** Bir gun icin bos saatleri hesaplar (tx kiraci baglaminda olmali). */
+export async function findSlots(
+  tx: Tx,
+  tenantId: string,
+  p: { day: string; serviceId: string; staffId?: string; now?: Date },
+): Promise<Slot[]> {
+  const t = await getTenantSettings(tx, tenantId);
+  const [svc] = await tx.select().from(services).where(and(eq(services.id, p.serviceId), eq(services.active, true)));
+  if (!svc) throw new BookingError("not_found", "Hizmet bulunamadı");
+
+  const staffRows = await tx
+    .select({ id: staff.id })
+    .from(staff)
+    .where(p.staffId ? and(eq(staff.active, true), eq(staff.id, p.staffId)) : eq(staff.active, true));
+  const staffIds = staffRows.map((s) => s.id);
+  if (!staffIds.length) return [];
+
+  const hours = await tx
+    .select({ staffId: workingHours.staffId, startMin: workingHours.startMin, endMin: workingHours.endMin })
+    .from(workingHours)
+    .where(eq(workingHours.weekday, weekdayOf(p.day)));
+
+  // Gunun tamamini kapsayan pencere (yerel gun sinirlari)
+  const from = zonedToUtc(p.day, 0, t.timezone);
+  const to = zonedToUtc(addDays(p.day, 1), 0, t.timezone);
+
+  const appts = await tx
+    .select({ staffId: appointments.staffId, start: appointments.startsAt, end: appointments.endsAt })
+    .from(appointments)
+    .where(and(eq(appointments.status, "booked"), lt(appointments.startsAt, to), gt(appointments.endsAt, from)));
+  const offs = await tx
+    .select({ staffId: timeOff.staffId, start: timeOff.startsAt, end: timeOff.endsAt })
+    .from(timeOff)
+    .where(and(lt(timeOff.startsAt, to), gt(timeOff.endsAt, from)));
+
+  return computeSlots({
+    day: p.day, tz: t.timezone, stepMin: t.slotStepMin, durationMin: svc.durationMin,
+    now: p.now ?? new Date(), staffIds, hours, busy: [...appts, ...offs],
+  });
+}
+
+export type CreateInput = {
+  serviceId: string;
+  staffId?: string; // verilmezse uygun ilk berber secilir
+  startsAt: Date;
+  customerName: string;
+  customerPhone: string; // E.164
+  notes?: string | null;
+  source: "panel" | "voice" | "web";
+  createdBy?: string | null;
+  enforceHours: boolean; // sesli asistan icin true: sadece calisma saatleri icinde
+};
+
+export type CreatedAppointment = {
+  id: string; startsAt: Date; endsAt: Date; staffId: string; staffName: string; serviceName: string;
+};
+
+/**
+ * Randevu olusturur. Cakisma kontrolu veritabanindaki exclusion constraint ile garanti edilir;
+ * ayni anda gelen iki istekten sadece biri basarili olur.
+ */
+export async function createAppointment(tenantId: string, input: CreateInput): Promise<CreatedAppointment> {
+  const result = await withTenant(tenantId, async (tx) => {
+    const t = await getTenantSettings(tx, tenantId);
+    const [svc] = await tx.select().from(services).where(and(eq(services.id, input.serviceId), eq(services.active, true)));
+    if (!svc) throw new BookingError("not_found", "Hizmet bulunamadı");
+    if (input.startsAt.getTime() < Date.now() - 5 * 60_000) throw new BookingError("in_past", "Geçmiş bir saate randevu verilemez");
+
+    let staffId = input.staffId;
+    if (input.enforceHours || !staffId) {
+      const day = localDay(input.startsAt, t.timezone);
+      const slots = await findSlots(tx, tenantId, { day, serviceId: svc.id, staffId });
+      const match = slots.find((s) => s.startsAt.getTime() === input.startsAt.getTime());
+      if (!match) {
+        if (input.enforceHours) throw new BookingError("outside_hours", "Bu saat uygun değil");
+        throw new BookingError("slot_taken", "Bu saatte boş berber yok");
+      }
+      staffId = match.staffId;
+    }
+
+    const [st] = await tx.select().from(staff).where(and(eq(staff.id, staffId!), eq(staff.active, true)));
+    if (!st) throw new BookingError("not_found", "Berber bulunamadı");
+
+    // Musteri: telefon numarasina gore bul ya da olustur (mevcut adi ezme)
+    const [cust] = await tx
+      .insert(customers)
+      .values({ tenantId, name: input.customerName, phone: input.customerPhone })
+      .onConflictDoUpdate({ target: [customers.tenantId, customers.phone], set: { phone: sql`excluded.phone` } })
+      .returning({ id: customers.id });
+
+    const endsAt = new Date(input.startsAt.getTime() + svc.durationMin * 60_000);
+    let row;
+    try {
+      [row] = await tx
+        .insert(appointments)
+        .values({
+          tenantId, staffId: st.id, customerId: cust!.id, serviceId: svc.id, startsAt: input.startsAt, endsAt,
+          priceCents: svc.priceCents,
+          source: input.source, notes: input.notes ?? null, createdBy: input.createdBy ?? null,
+        })
+        .returning({ id: appointments.id });
+    } catch (err) {
+      if (pgCode(err) === "23P01") throw new BookingError("slot_taken", "Bu saat az önce doldu");
+      throw err;
+    }
+    await audit(tx, {
+      tenantId, userId: input.createdBy, action: "appointment.create", entity: "appointment", entityId: row!.id,
+      meta: { source: input.source, phone: maskPhone(input.customerPhone) },
+    });
+    return {
+      tz: t.timezone,
+      appt: { id: row!.id, startsAt: input.startsAt, endsAt, staffId: st.id, staffName: st.name, serviceName: svc.name },
+      customerName: input.customerName,
+    };
+  });
+
+  // Commit sonrasi bildirim (transaction'i bekletmez)
+  const { appt, tz } = result;
+  void notifyTenant(tenantId, {
+    title: input.source === "voice" ? "Yeni randevu · Telefon asistanı" : "Yeni randevu",
+    body: `${result.customerName} - ${appt.serviceName}, ${formatDayLong(localDay(appt.startsAt, tz), tz)} ${formatTime(appt.startsAt, tz)} (${appt.staffName})`,
+    url: `/panel?gun=${localDay(appt.startsAt, tz)}`,
+    tag: `appt-${appt.id}`,
+  });
+  return appt;
+}
+
+export async function setAppointmentStatus(
+  tenantId: string,
+  userId: string | null,
+  id: string,
+  status: "booked" | "completed" | "cancelled" | "no_show",
+  via: "panel" | "voice" = "panel",
+) {
+  const res = await withTenant(tenantId, async (tx) => {
+    const [before] = await tx.select().from(appointments).where(eq(appointments.id, id));
+    if (!before) throw new BookingError("not_found", "Randevu bulunamadı");
+    try {
+      await tx.update(appointments).set({ status }).where(eq(appointments.id, id));
+    } catch (err) {
+      if (pgCode(err) === "23P01") throw new BookingError("slot_taken", "Bu saat artık dolu, randevu geri alınamaz");
+      throw err;
+    }
+    await audit(tx, { tenantId, userId, action: `appointment.${status}`, entity: "appointment", entityId: id, meta: { via } });
+    const t = await getTenantSettings(tx, tenantId);
+    return { before, tz: t.timezone };
+  });
+  if (status === "cancelled" && res.before.status === "booked") {
+    void notifyTenant(tenantId, {
+      title: "Randevu iptal edildi",
+      body: `${formatDayLong(localDay(res.before.startsAt, res.tz), res.tz)} ${formatTime(res.before.startsAt, res.tz)}${via === "voice" ? " (telefonla)" : ""}`,
+      url: `/panel?gun=${localDay(res.before.startsAt, res.tz)}`,
+    });
+  }
+}
+
+/** Telefon numarasina ait gelecek randevular (sesli asistan iptal akisi icin) */
+export async function upcomingForPhone(tx: Tx, phone: string) {
+  return tx
+    .select({
+      id: appointments.id, startsAt: appointments.startsAt, serviceName: services.name, staffName: staff.name,
+    })
+    .from(appointments)
+    .innerJoin(customers, eq(customers.id, appointments.customerId))
+    .innerJoin(services, eq(services.id, appointments.serviceId))
+    .innerJoin(staff, eq(staff.id, appointments.staffId))
+    .where(and(eq(customers.phone, phone), eq(appointments.status, "booked"), gt(appointments.startsAt, new Date())))
+    .orderBy(asc(appointments.startsAt))
+    .limit(5);
+}
+
+export function pgCode(err: unknown): string | undefined {
+  let e: unknown = err;
+  for (let i = 0; i < 3 && e; i++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+    e = (e as { cause?: unknown }).cause;
+  }
+  return undefined;
+}

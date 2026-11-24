@@ -1,0 +1,90 @@
+# Berber Randevu
+
+Berber salonları için çok kiracılı (multi-tenant) randevu sistemi. Telefondan uygulama gibi kullanılır (PWA),
+yeni randevular berberin telefonuna anlık bildirim olarak gider, sanal numarayı arayan müşterilerle bir
+sesli AI asistanı konuşup boş saatlere randevu verebilir.
+
+## Teknolojiler
+
+| Katman | Seçim |
+|---|---|
+| Uygulama | Next.js 16 (App Router, Server Actions, Turbopack), React 19, TypeScript (strict) |
+| Arayüz | Tailwind CSS 4, mobil öncelikli, PWA (ana ekrana eklenebilir) |
+| Veritabanı | PostgreSQL 17 + Drizzle ORM; Supabase/Neon gibi yönetilen Postgres'e taşınabilir |
+| Çok kiracılık | Her tabloda `tenant_id` + Row Level Security (veritabanı seviyesinde izolasyon) |
+| Canlı güncelleme | Postgres `LISTEN/NOTIFY` → Server-Sent Events |
+| Bildirim | Web Push (VAPID), service worker |
+| Sesli AI | Platformdan bağımsız araç API'si (Vapi ve genel biçim). Bkz. [docs/sesli-asistan.md](docs/sesli-asistan.md) |
+| Test | Vitest (birim + gerçek veritabanında güvenlik testleri) |
+
+## Kurulum (yerel)
+
+Gereksinimler: Node.js 22+, Docker.
+
+```bash
+npm install
+npm run setup        # .env.local dosyasını rastgele şifreler ve VAPID anahtarlarıyla oluşturur
+npm run db:up        # Postgres'i Docker'da başlatır (127.0.0.1:5440)
+npm run db:migrate   # şema, RLS politikaları, kısıtlı app_user rolü
+npm run dev          # http://localhost:3000
+```
+
+`/kayit` adresinden salon oluşturun, ardından **Yönetim** sayfasından hizmetleri, sanal numarayı ve
+çalışma saatlerini girin. Sağ üstteki 🔔 ile o cihazda bildirimleri açın (iPhone'da önce
+Safari → Paylaş → **Ana Ekrana Ekle**, sonra uygulamayı ana ekrandan açıp bildirime izin verin).
+
+Testler: `npm test` (veritabanı çalışıyor olmalı). Tip kontrolü: `npm run typecheck`.
+Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed -- <salon-kisa-adi>`.
+
+## Özellikler
+
+- **Takvim**: haftalık gün şeridi, berber bazında sütunlar, tamamlandı / gelmedi / iptal / geri al, tek dokunuşla müşteriyi arama.
+- **Kazanç** (sadece sahip): günlük kazanç, geçen haftanın aynı gününe göre değişim, beklenen ve gün sonu tahmini, bu ay toplamı, ortalama fiş, 7/14/30 günlük kazanç grafiği (tablo görünümüyle), hizmet ve berber dağılımı. Fiyat randevu anında kaydedilir; sonradan fiyat değişse de geçmiş raporlar bozulmaz.
+- **Yeni randevu**: hizmet + berber (veya "fark etmez") + tarih seçilince boş saatler gelir; istenirse çalışma saati dışı elle giriş.
+- **Müşteriler**: ad/telefon arama, ziyaret ve "gelmedi" sayısı. Müşteri kaydı telefon numarasına göre otomatik oluşur.
+- **Yönetim** (sadece sahip): salon adı, sanal numara, randevu aralığı, hizmetler ve fiyatlar, berberler ve haftalık çalışma saatleri, kapalı günler/izinler, sesli asistan API anahtarı, panel hesapları (sahip/çalışan).
+- **Sesli asistan araçları**: salon bilgisi, boş saat sorgusu (dolu günde en yakın günü önerir), randevu oluşturma, kendi randevularını listeleme ve iptal.
+- **Bildirim**: panelden veya telefondan oluşturulan/iptal edilen randevular salonun tüm kayıtlı cihazlarına push olarak gider.
+- Ödeme modülü yoktur (ödeme salonda nakit).
+
+## Güvenlik
+
+| Tehdit | Önlem |
+|---|---|
+| Salonlar arası veri sızıntısı | PostgreSQL RLS (`FORCE`), uygulama `BYPASSRLS` yetkisi olmayan `app_user` rolüyle bağlanır; kiracı kimliği transaction'a özel ayarlanır; bileşik yabancı anahtarlar başka salonun berberine/hizmetine randevu yazmayı engeller. Testlerle doğrulanır. |
+| Çift randevu / yarış durumu | `EXCLUDE USING gist` kısıtı: aynı berberin aktif randevuları çakışamaz. |
+| Kaba kuvvet / brute force | IP ve e-posta başına giriş limiti, 10 hatalı denemede 15 dk hesap kilidi, kayıt limiti. |
+| Rate limit / kötüye kullanım | Veritabanı tabanlı sabit pencere (çoklu sunucuda paylaşılır): panel işlemleri, sesli API (IP ve salon başına), arayan numara başına randevu limiti. |
+| Şifre ele geçirme | Argon2id (OWASP parametreleri); kullanıcı yoksa da aynı sürede yanıt (kullanıcı tahmini zorlaşır). |
+| Oturum çalma | 256 bit rastgele token, veritabanında sadece SHA-256 özeti; `httpOnly`, `Secure`, `SameSite=Lax`, üretimde `__Host-` önekli çerez. |
+| XSS | Her istekte nonce'lu katı CSP (`strict-dynamic`), React'in otomatik kaçışı, `object-src 'none'`. |
+| CSRF | Server Actions'ın Origin/Host kontrolü; çerezli API'lerde Origin doğrulaması. |
+| Clickjacking | `X-Frame-Options: DENY`, `frame-ancestors 'none'`. |
+| SQL injection | Parametreli sorgular (Drizzle / postgres.js); LIKE aramalarında özel karakter kaçışı. |
+| Geçersiz/kötü niyetli girdi | Tüm girdiler sunucuda zod ile doğrulanır; veritabanında CHECK kısıtları; istek gövdesi boyut sınırı. |
+| Sesli API kötüye kullanımı | Salon başına iptal edilebilir 256 bit API anahtarı (özeti saklanır); iptal/listeleme sadece arayan numaraya ait randevularda. |
+| Denetim | Değiştirilemez `audit_logs` (uygulama rolü sadece ekleyip okuyabilir); loglarda telefon numaraları maskelenir. |
+| Diğer | HSTS (üretim), `nosniff`, sıkı `Permissions-Policy`, `poweredByHeader` kapalı, hata mesajlarında iç detay yok. |
+
+### Üretime çıkmadan önce
+
+- HTTPS zorunlu (Vercel, Cloudflare veya nginx arkasında). `APP_ORIGIN`'i gerçek alan adıyla güncelleyin.
+- Uygulamayı güvenilir bir ters proxy arkasında çalıştırın (IP tabanlı limitler `x-forwarded-for`'a dayanır).
+- `.env.local` içeriğini platformun gizli değişken yöneticisine taşıyın; asla commit etmeyin.
+- Otomatik veritabanı yedeklemesi ve geri dönüş testi.
+- Bağımlılık taraması (`npm audit`, Dependabot) ve canlıya çıkmadan önce bağımsız sızma testi (pentest).
+- KVKK: aydınlatma metni, veri saklama süreleri, sesli AI platformunun kayıt/transkript ayarları.
+- `housekeeping()` veritabanı fonksiyonunu günlük çalıştırın (eski rate limit kayıtları ve süresi dolmuş oturumlar).
+
+## Proje yapısı
+
+```
+db/migrations/        SQL şema, RLS politikaları, SECURITY DEFINER fonksiyonlar
+src/proxy.ts          CSP nonce + panel yönlendirmesi
+src/db/               Drizzle şema ve withTenant() bağlantısı
+src/lib/              auth, booking, availability, voice, push, rate-limit, time, phone
+src/app/panel/        takvim, yeni randevu, müşteriler, yönetim
+src/app/api/          events (SSE), push/subscribe, voice/tools
+tests/                birim ve veritabanı güvenlik testleri
+docs/sesli-asistan.md sesli AI kurulum rehberi, araç tanımları ve sistem talimatı
+```

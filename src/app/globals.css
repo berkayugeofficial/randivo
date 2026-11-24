@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+/* ------------------------------------------------------------------
+   Tasarim token'lari. Bilesenler sadece rol isimlerini kullanir;
+   acik/koyu tema degerleri tek yerde degisir.
+   ------------------------------------------------------------------ */
+:root {
+  color-scheme: light;
+  --bg: #f5f5f3;
+  --surface: #ffffff;
+  --surface-2: #f2f2ef;
+  --surface-3: #e9e9e5;
+  --line: #e6e5e0;
+  --line-strong: #d3d2cb;
+  --fg: #0e0f11;
+  --fg-2: #52514e;
+  --fg-3: #8a8984;
+  --ink: #121315;
+  --ink-fg: #ffffff;
+  --brand: #2a78d6;
+  --brand-strong: #1d62b6;
+  --brand-soft: #e9f1fb;
+  --ok: #0d7d45;
+  --ok-soft: #e5f4ec;
+  --warn: #9a5b00;
+  --warn-soft: #fcf1dc;
+  --bad: #c0362f;
+  --bad-soft: #fbe9e7;
+  --ai: #5a48cf;
+  --ai-soft: #efecfc;
+  --chart-grid: #ecebe6;
+  --shadow-sm: 0 1px 2px rgb(16 17 19 / 0.04), 0 1px 1px rgb(16 17 19 / 0.03);
+  --shadow-lg: 0 12px 32px -12px rgb(16 17 19 / 0.18), 0 2px 6px rgb(16 17 19 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0b0b0c;
+    --surface: #151517;
+    --surface-2: #1c1c1f;
+    --surface-3: #26262a;
+    --line: #26262a;
+    --line-strong: #37373c;
+    --fg: #f1f0ed;
+    --fg-2: #c3c2ba;
+    --fg-3: #8e8d87;
+    --ink: #f1f0ed;
+    --ink-fg: #0b0b0c;
+    --brand: #3987e5;
+    --brand-strong: #6aa6ef;
+    --brand-soft: rgb(57 135 229 / 0.14);
+    --ok: #4cc98a;
+    --ok-soft: rgb(76 201 138 / 0.13);
+    --warn: #e9a83a;
+    --warn-soft: rgb(233 168 58 / 0.13);
+    --bad: #f07a72;
+    --bad-soft: rgb(240 122 114 / 0.13);
+    --ai: #9a8ff0;
+    --ai-soft: rgb(144 133 233 / 0.15);
+    --chart-grid: #26262a;
+    --shadow-sm: 0 0 0 1px rgb(255 255 255 / 0.02);
+    --shadow-lg: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-ink: var(--ink);
+  --color-ink-fg: var(--ink-fg);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
+  --shadow-card: var(--shadow-sm);
+  --shadow-pop: var(--shadow-lg);
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  @apply bg-bg text-fg antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+::selection {
+  background: var(--brand-soft);
+}
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---------------- Bilesen yardimcilari ---------------- */
+@utility card {
+  @apply rounded-2xl border border-line bg-surface shadow-card;
+}
+@utility card-pad {
+  @apply p-4 sm:p-5;
+}
+@utility input {
+  @apply h-11 w-full rounded-xl border border-line-strong bg-surface px-3.5 text-[15px] text-fg outline-none transition placeholder:text-fg-3 focus:border-brand focus:ring-4 focus:ring-brand-soft disabled:opacity-60;
+}
+@utility textarea {
+  @apply w-full rounded-xl border border-line-strong bg-surface px-3.5 py-2.5 text-[15px] text-fg outline-none transition placeholder:text-fg-3 focus:border-brand focus:ring-4 focus:ring-brand-soft;
+}
+@utility label {
+  @apply mb-1.5 block text-[13px] font-medium text-fg-2;
+}
+@utility hint {
+  @apply mt-1.5 text-xs text-fg-3;
+}
+@utility btn {
+  @apply inline-flex h-11 shrink-0 select-none items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+}
+@utility btn-sm {
+  @apply h-9 rounded-lg px-3 text-[13px];
+}
+@utility btn-primary {
+  @apply bg-ink text-ink-fg hover:opacity-90;
+}
+@utility btn-brand {
+  @apply bg-brand text-white hover:bg-brand-strong;
+}
+@utility btn-secondary {
+  @apply border border-line-strong bg-surface text-fg hover:bg-surface-2;
+}
+@utility btn-ghost {
+  @apply text-fg-2 hover:bg-surface-2 hover:text-fg;
+}
+@utility btn-danger {
+  @apply border border-line-strong bg-surface text-bad hover:bg-bad-soft;
+}
+@utility icon-btn {
+  @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-fg-2 transition hover:bg-surface-2 hover:text-fg active:scale-95;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap;
+}
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

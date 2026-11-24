@@ -1,0 +1,84 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { withTenant } from "@/db/client";
+import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
+import { requireUser } from "@/lib/auth";
+import { createAppointment, findSlots, getTenantSettings, setAppointmentStatus } from "@/lib/booking";
+import { normalizePhone } from "@/lib/phone";
+import { limit } from "@/lib/rate-limit";
+import { formatTime, hhmmToMinutes, isValidDay, localDay, zonedToUtc } from "@/lib/time";
+
+const zDay = z.string().refine(isValidDay, "Geçersiz tarih");
+
+export const setStatusAction = action(
+  {
+    schema: z.object({
+      id: zUuid,
+      status: z.enum(["booked", "completed", "cancelled", "no_show"]),
+    }),
+  },
+  async (user, d) => {
+    await setAppointmentStatus(user.tenantId, user.userId, d.id, d.status);
+    revalidatePath("/panel");
+    return done("Güncellendi");
+  },
+);
+
+export const createAppointmentAction = action(
+  {
+    schema: z.object({
+      serviceId: zUuid,
+      staffId: z.union([zUuid, z.literal("")]).transform((v) => v || undefined),
+      day: zDay,
+      time: z.string().refine((t) => hhmmToMinutes(t) !== null, "Geçersiz saat"),
+      customerName: zName,
+      customerPhone: z.string().trim().max(32),
+      notes: zOptText(1000),
+      strict: z.enum(["1", "0"]).default("1"),
+    }),
+  },
+  async (user, d) => {
+    const phone = normalizePhone(d.customerPhone);
+    if (!phone) return fail("Telefon numarası geçersiz", { customerPhone: "Örnek: 0532 123 45 67" });
+    const tz = await withTenant(user.tenantId, async (tx) => (await getTenantSettings(tx, user.tenantId)).timezone);
+    const startsAt = zonedToUtc(d.day, hhmmToMinutes(d.time)!, tz);
+    await createAppointment(user.tenantId, {
+      serviceId: d.serviceId,
+      staffId: d.staffId,
+      startsAt,
+      customerName: d.customerName,
+      customerPhone: phone,
+      notes: d.notes,
+      source: "panel",
+      createdBy: user.userId,
+      // Panelden "calisma saati disi" randevuya izin verilebilir; cakisma kontrolu yine de veritabaninda.
+      enforceHours: d.strict === "1",
+    });
+    revalidatePath("/panel");
+    redirect(`/panel?gun=${d.day}`);
+  },
+);
+
+/** Yeni randevu formu icin bos saatleri getirir (salt okunur). */
+export async function getSlotsAction(input: { day: string; serviceId: string; staffId?: string }) {
+  const user = await requireUser();
+  if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const, error: "Çok fazla istek" };
+  const p = z
+    .object({ day: zDay, serviceId: zUuid, staffId: z.union([zUuid, z.literal("")]).optional() })
+    .safeParse(input);
+  if (!p.success) return { ok: false as const, error: "Geçersiz seçim" };
+  return withTenant(user.tenantId, async (tx) => {
+    const t = await getTenantSettings(tx, user.tenantId);
+    const slots = await findSlots(tx, user.tenantId, { day: p.data.day, serviceId: p.data.serviceId, staffId: p.data.staffId || undefined });
+    // Ayni saatte birden cok berber bossa tek saat goster
+    const times = new Map<string, string>();
+    for (const s of slots) {
+      if (localDay(s.startsAt, t.timezone) !== p.data.day) continue;
+      const hm = formatTime(s.startsAt, t.timezone);
+      if (!times.has(hm)) times.set(hm, s.staffId);
+    }
+    return { ok: true as const, times: [...times.keys()] };
+  });
+}

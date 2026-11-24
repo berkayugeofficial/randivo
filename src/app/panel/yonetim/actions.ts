@@ -8,7 +8,9 @@ import { services, staff, tenants, timeOff, users, workingHours } from "@/db/sch
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { hashPassword, sha256 } from "@/lib/auth";
-import { pgCode } from "@/lib/booking";
+import { BookingError, pgCode } from "@/lib/booking";
+import { encryptSecret } from "@/lib/crypto";
+import { env } from "@/lib/env";
 import { normalizePhone } from "@/lib/phone";
 import { addDays, hhmmToMinutes, isValidDay, zonedToUtc } from "@/lib/time";
 
@@ -242,3 +244,50 @@ export const removeUserAction = action({ owner: true, schema: z.object({ id: zUu
   revalidatePath(PATH);
   return done("Hesap silindi");
 });
+
+// ---------------- Randevu hatirlatma (giden AI aramasi) ----------------
+export const saveReminderSettingsAction = action(
+  {
+    owner: true,
+    schema: z.object({
+      enabled: z.literal("on").optional(),
+      hoursBefore: z.coerce.number().int().refine((v) => [2, 3, 4, 6, 12, 24, 48].includes(v), "Geçersiz süre"),
+      windowStart: z.string().refine((v) => hhmmToMinutes(v) !== null, "Geçersiz saat"),
+      windowEnd: z.string().refine((v) => hhmmToMinutes(v) !== null, "Geçersiz saat"),
+      assistantId: z.string().trim().max(100).regex(/^[A-Za-z0-9_-]*$/, "Geçersiz kimlik").optional().default(""),
+      phoneNumberId: z.string().trim().max(100).regex(/^[A-Za-z0-9_-]*$/, "Geçersiz kimlik").optional().default(""),
+      // Bos birakilirsa mevcut anahtar korunur
+      apiKey: z.string().trim().max(200).regex(/^[\x21-\x7e]*$/, "Geçersiz anahtar").optional().default(""),
+      clearKey: z.literal("on").optional(),
+    }),
+  },
+  async (user, d) => {
+    const ws = hhmmToMinutes(d.windowStart)!;
+    const we = hhmmToMinutes(d.windowEnd)!;
+    if (we <= ws) return fail("Arama saatlerinin bitişi başlangıçtan sonra olmalı");
+    if (d.apiKey && !env().APP_ENCRYPTION_KEY) return fail("Sunucuda APP_ENCRYPTION_KEY tanımlı değil (npm run setup)");
+    await withTenant(user.tenantId, async (tx) => {
+      const [t] = await tx.select({ key: tenants.outboundApiKeyEnc }).from(tenants).where(eq(tenants.id, user.tenantId));
+      const keyEnc = d.clearKey ? null : d.apiKey ? encryptSecret(d.apiKey) : (t?.key ?? null);
+      const enabled = d.enabled === "on";
+      if (enabled && (!keyEnc || !d.assistantId || !d.phoneNumberId)) {
+        throw new BookingError("not_found", "Hatırlatmayı açmak için API anahtarı, asistan kimliği ve numara kimliği gerekli");
+      }
+      await tx.update(tenants).set({
+        reminderEnabled: enabled,
+        reminderHoursBefore: d.hoursBefore,
+        reminderWindowStartMin: ws,
+        reminderWindowEndMin: we,
+        outboundApiKeyEnc: keyEnc,
+        outboundAssistantId: d.assistantId || null,
+        outboundPhoneNumberId: d.phoneNumberId || null,
+      }).where(eq(tenants.id, user.tenantId));
+      await audit(tx, {
+        tenantId: user.tenantId, userId: user.userId, action: "reminder.settings", entity: "tenant", entityId: user.tenantId,
+        meta: { enabled, hoursBefore: d.hoursBefore, keyChanged: !!d.apiKey || !!d.clearKey },
+      });
+    });
+    revalidatePath(PATH);
+    return done("Hatırlatma ayarları kaydedildi");
+  },
+);

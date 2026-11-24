@@ -6,6 +6,12 @@ const schema = z.object({
   VAPID_SUBJECT: z.string().min(1),
   VAPID_PRIVATE_KEY: z.string().min(20),
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(20),
+  // Hatirlatma aramalari icin (istege bagli; yoksa ozellik kapali kalir)
+  CRON_SECRET: z.string().min(32).optional(),
+  APP_ENCRYPTION_KEY: z.string().refine((v) => Buffer.from(v, "base64").length === 32, "32 bayt base64 olmali").optional(),
+  // "1" ise giden aramalar gercekten yapilmaz, sadece loglanir (gelistirme/test)
+  VOICE_OUTBOUND_DRY_RUN: z.enum(["0", "1"]).optional(),
+  VAPI_API_BASE: z.string().url().default("https://api.vapi.ai"),
 });
 
 let cached: z.infer<typeof schema> | undefined;

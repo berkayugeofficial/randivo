@@ -1,7 +1,12 @@
 import Link from "next/link";
 import clsx from "clsx";
 import { and, asc, eq, gt, lt } from "drizzle-orm";
-import { Ban, CalendarX2, Check, ChevronLeft, ChevronRight, Phone, PhoneCall, Plus, StickyNote, Undo2, UserX } from "lucide-react";
+import {
+  Ban, BellOff, BellRing, CalendarX2, Check, CheckCheck, ChevronLeft, ChevronRight, PhoneCall, PhoneMissed, PhoneOff, Plus, StickyNote, Undo2, UserX,
+  type LucideIcon,
+} from "lucide-react";
+import { CallButton, WhatsAppButton } from "@/components/contact-buttons";
+import { greetingMessage, reminderMessage } from "@/lib/whatsapp";
 import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -9,7 +14,18 @@ import { addDays, formatDayLong, formatTime, isValidDay, localDay, todayIn, week
 import { ActionForm } from "@/components/action-form";
 import { DayPicker } from "@/components/day-picker";
 import { Avatar, Badge, EmptyState, PageHeader, tl, type Tone } from "@/components/ui";
-import { setStatusAction } from "./actions";
+import { remindNowAction, setStatusAction } from "./actions";
+
+// Yapay zeka hatirlatma aramasinin durumu
+const REMINDER: Record<string, [string, Tone, LucideIcon]> = {
+  calling: ["Aranıyor", "ai", PhoneCall],
+  reached: ["Hatırlatıldı", "neutral", BellRing],
+  confirmed: ["Onayladı", "ok", CheckCheck],
+  cancelled: ["Telefonda iptal etti", "bad", PhoneOff],
+  no_answer: ["Ulaşılamadı", "warn", PhoneMissed],
+  failed: ["Arama başarısız", "warn", PhoneMissed],
+  opted_out: ["Aranmak istemiyor", "neutral", BellOff],
+};
 
 export const metadata = { title: "Takvim" };
 
@@ -39,6 +55,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
         id: appointments.id, startsAt: appointments.startsAt, endsAt: appointments.endsAt, status: appointments.status,
         source: appointments.source, notes: appointments.notes, staffId: appointments.staffId, priceCents: appointments.priceCents,
         customerName: customers.name, customerPhone: customers.phone, serviceName: services.name,
+        reminderStatus: appointments.reminderStatus, optOut: customers.reminderOptOut,
       })
       .from(appointments)
       .innerJoin(customers, eq(customers.id, appointments.customerId))
@@ -64,6 +81,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
   const pending = rows.filter((r) => r.status === "booked");
   const earned = rows.filter((r) => r.status === "completed").reduce((a, r) => a + r.priceCents, 0);
   const owner = user.role === "owner";
+  const now = new Date();
 
   return (
     <div>
@@ -160,6 +178,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                             <div className="flex shrink-0 flex-col items-end gap-1">
                               <Badge tone={st.tone}>{st.label}</Badge>
                               {r.source === "voice" && <Badge tone="ai" icon={PhoneCall}>AI</Badge>}
+                              {r.reminderStatus && REMINDER[r.reminderStatus] && (
+                                <Badge tone={REMINDER[r.reminderStatus]![1]} icon={REMINDER[r.reminderStatus]![2]}>{REMINDER[r.reminderStatus]![0]}</Badge>
+                              )}
                             </div>
                           </div>
                           {r.notes && (
@@ -168,9 +189,23 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
                             </p>
                           )}
                           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                            <a href={`tel:${r.customerPhone}`} className="btn btn-secondary btn-sm" aria-label={`${r.customerName} ara`}>
-                              <Phone className="size-3.5" /><span className="tabular">{r.customerPhone.replace(/^\+90/, "0")}</span>
-                            </a>
+                            <CallButton phone={r.customerPhone} />
+                            <WhatsAppButton
+                              phone={r.customerPhone}
+                              iconOnly
+                              className="size-9"
+                              text={r.status === "booked" && r.startsAt > now
+                                ? reminderMessage({ name: r.customerName, salon: user.tenantName, dayLong: formatDayLong(localDay(r.startsAt, tz), tz), time: formatTime(r.startsAt, tz), service: r.serviceName })
+                                : greetingMessage({ name: r.customerName, salon: user.tenantName })}
+                            />
+                            {r.status === "booked" && r.startsAt.getTime() > now.getTime() + 15 * 60_000 && !r.optOut && r.reminderStatus !== "confirmed" && (
+                              <ActionForm action={remindNowAction} confirm={`${r.customerName} yapay zeka ile aranıp randevusu hatırlatılsın mı?`}>
+                                <input type="hidden" name="id" value={r.id} />
+                                <button type="submit" className="btn btn-secondary btn-sm"><BellRing className="size-3.5 text-ai" />AI ile hatırlat</button>
+                              </ActionForm>
+                            )}
+                          </div>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             {r.status === "booked" ? (
                               <>
                                 <StatusButton id={r.id} status="completed" label="Tamamlandı" icon={<Check className="size-3.5" />} className="btn-brand" />

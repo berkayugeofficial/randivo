@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff, workingHours } from "@/db/schema";
@@ -49,6 +49,9 @@ export const toolSchemas = {
   }),
   find_appointments: z.object({}).passthrough(),
   cancel_appointment: z.object({ appointment_id: z.string().uuid() }),
+  // Hatirlatma aramasi icin
+  confirm_appointment: z.object({ appointment_id: z.string().uuid() }),
+  opt_out_reminders: z.object({}).passthrough(),
 } as const;
 export type ToolName = keyof typeof toolSchemas;
 export const isToolName = (n: string): n is ToolName => n in toolSchemas;
@@ -182,17 +185,33 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
 
       case "cancel_appointment": {
         if (!ctx.callerPhone) return "Arayan numara gizli oldugu icin iptal yapilamaz.";
-        // Sadece arayan numaraya ait randevu iptal edilebilir
-        const owned = await withTenant(ctx.tenantId, async (tx) => {
-          const [row] = await tx.select({ id: appointments.id })
-            .from(appointments)
-            .innerJoin(customers, eq(customers.id, appointments.customerId))
-            .where(and(eq(appointments.id, args.appointment_id!), eq(customers.phone, ctx.callerPhone!), eq(appointments.status, "booked")));
-          return row;
-        });
+        const owned = await ownedAppointment(ctx, args.appointment_id!);
         if (!owned) return "Bu numaraya ait boyle aktif bir randevu bulunamadi.";
         await setAppointmentStatus(ctx.tenantId, null, owned.id, "cancelled", "voice");
+        if (owned.reminderStatus) {
+          await withTenant(ctx.tenantId, (tx) => tx.update(appointments).set({ reminderStatus: "cancelled" }).where(eq(appointments.id, owned.id)));
+        }
         return "TAMAM: Randevu iptal edildi.";
+      }
+
+      case "confirm_appointment": {
+        if (!ctx.callerPhone) return "Numara bilinmedigi icin onay kaydedilemedi.";
+        const owned = await ownedAppointment(ctx, args.appointment_id!);
+        if (!owned) return "Bu numaraya ait boyle aktif bir randevu bulunamadi.";
+        await withTenant(ctx.tenantId, (tx) =>
+          tx.update(appointments).set({ reminderStatus: "confirmed", confirmedAt: new Date() }).where(eq(appointments.id, owned.id)),
+        );
+        return "TAMAM: Randevu onaylandi. Musteriye tesekkur et ve gorusmeyi bitir.";
+      }
+
+      case "opt_out_reminders": {
+        if (!ctx.callerPhone) return "Numara bilinmedigi icin kaydedilemedi.";
+        await withTenant(ctx.tenantId, async (tx) => {
+          await tx.update(customers).set({ reminderOptOut: true }).where(eq(customers.phone, ctx.callerPhone!));
+          await tx.update(appointments).set({ reminderStatus: "opted_out" })
+            .where(and(eq(appointments.reminderStatus, "calling"), sql`${appointments.customerId} in (select id from customers where phone = ${ctx.callerPhone})`));
+        });
+        return "TAMAM: Bu numara bir daha hatirlatma icin aranmayacak. Musteriye bunu bildir, ozur dile ve gorusmeyi bitir.";
       }
     }
   } catch (err) {
@@ -205,6 +224,17 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
     console.error("voice tool hatasi", name, (err as Error).message);
     return "Sistemde gecici bir sorun olustu. Musteriden ozur dileyip salonu daha sonra aramasini isteyin.";
   }
+}
+
+/** Sadece arayan numaraya ait aktif randevu (baskasinin randevusu onaylanamaz/iptal edilemez) */
+async function ownedAppointment(ctx: VoiceCtx, id: string) {
+  return withTenant(ctx.tenantId, async (tx) => {
+    const [row] = await tx.select({ id: appointments.id, reminderStatus: appointments.reminderStatus })
+      .from(appointments)
+      .innerJoin(customers, eq(customers.id, appointments.customerId))
+      .where(and(eq(appointments.id, id), eq(customers.phone, ctx.callerPhone!), eq(appointments.status, "booked")));
+    return row;
+  });
 }
 
 function pickMsg(kind: string, options: { name: string }[]) {

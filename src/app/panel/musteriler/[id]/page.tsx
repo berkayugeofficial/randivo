@@ -8,7 +8,9 @@ import { requireUser } from "@/lib/auth";
 import { formatTime } from "@/lib/time";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar, Badge, PageHeader, StatCard, tl, type Tone } from "@/components/ui";
-import { deleteCustomerAction, updateCustomerAction } from "../actions";
+import { deleteCustomerAction, setReminderOptOutAction, updateCustomerAction } from "../actions";
+import { WhatsAppButton } from "@/components/contact-buttons";
+import { greetingMessage } from "@/lib/whatsapp";
 
 export const metadata = { title: "Müşteri" };
 
@@ -53,7 +55,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <div className="min-w-0 flex-1">
           <PageHeader title={c.name} description={<span className="tabular">{c.phone.replace(/^\+90/, "0")}</span>} />
         </div>
-        <a href={`tel:${c.phone}`} className="btn btn-primary -mt-5"><Phone className="size-4" /><span className="max-sm:hidden">Ara</span></a>
+        <div className="-mt-5 flex gap-2">
+          <WhatsAppButton phone={c.phone} iconOnly className="size-11" text={greetingMessage({ name: c.name, salon: user.tenantName })} />
+          <a href={`tel:${c.phone}`} className="btn btn-primary"><Phone className="size-4" /><span className="max-sm:hidden">Ara</span></a>
+        </div>
       </div>
 
       <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -80,6 +85,17 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <textarea className="textarea" id="notes" name="notes" rows={3} defaultValue={c.notes ?? ""} maxLength={1000} />
             </div>
             <SubmitButton>Kaydet</SubmitButton>
+          </ActionForm>
+          <ActionForm action={setReminderOptOutAction} className="mt-5 border-t border-line pt-4">
+            <input type="hidden" name="id" value={c.id} />
+            <input type="hidden" name="optOut" value={c.reminderOptOut ? "0" : "1"} />
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Hatırlatma araması</p>
+                <p className="text-xs text-fg-3">{c.reminderOptOut ? "Müşteri aranmak istemiyor; yapay zeka bu numarayı aramaz." : "Randevudan önce yapay zeka ile aranabilir."}</p>
+              </div>
+              <button type="submit" className="btn btn-secondary btn-sm shrink-0">{c.reminderOptOut ? "Tekrar aç" : "Aranmasın"}</button>
+            </div>
           </ActionForm>
           {owner && (
             <ActionForm

@@ -4,6 +4,7 @@ import { sha256 } from "@/lib/auth";
 import { json, readJson } from "@/lib/http";
 import { limit } from "@/lib/rate-limit";
 import { callerFrom, isToolName, runTool } from "@/lib/voice";
+import { handleCallEnded } from "@/lib/reminders";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +49,14 @@ export async function POST(req: Request) {
     | { type?: string; toolCallList?: { id: string; function?: { name?: string; arguments?: unknown } }[]; call?: { customer?: { number?: string } } }
     | undefined;
   if (msg && typeof msg === "object") {
+    // Giden hatirlatma aramasi bitti: sonucu kaydet (yanitlanmadi / ulasildi / hata)
+    if (msg.type === "end-of-call-report") {
+      const m = msg as { call?: { id?: unknown }; endedReason?: unknown };
+      if (typeof m.call?.id === "string" && m.call.id.length <= 100) {
+        await handleCallEnded(tenant.id, m.call.id, typeof m.endedReason === "string" ? m.endedReason.slice(0, 100) : "");
+      }
+      return json({});
+    }
     if (msg.type !== "tool-calls" || !Array.isArray(msg.toolCallList)) return json({}); // diger olaylari yoksay
     const ctx = { tenantId: tenant.id, callerPhone: callerFrom(msg.call?.customer?.number) };
     const results = [];

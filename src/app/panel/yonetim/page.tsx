@@ -1,5 +1,5 @@
 import { asc, eq, gt } from "drizzle-orm";
-import { Bot, CalendarOff, ChevronDown, KeyRound, Plus, Scissors, Store, Trash2, UserCog, Users } from "lucide-react";
+import { BellRing, Bot, CalendarOff, ChevronDown, KeyRound, Plus, Scissors, Store, Trash2, UserCog, Users } from "lucide-react";
 import { withTenant } from "@/db/client";
 import { services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { requireOwner } from "@/lib/auth";
@@ -9,7 +9,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Avatar, Badge, PageHeader, Section, tl } from "@/components/ui";
 import {
   addServiceAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
-  revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, toggleStaffAction, updateSalonAction, updateServiceAction,
+  revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveReminderSettingsAction, toggleStaffAction, updateSalonAction, updateServiceAction,
 } from "./actions";
 
 export const metadata = { title: "Yönetim" };
@@ -22,6 +22,7 @@ const TABS = [
   { id: "berberler", label: "Berberler" },
   { id: "kapali", label: "Kapalı günler" },
   { id: "asistan", label: "Sesli asistan" },
+  { id: "hatirlatma", label: "Hatırlatma" },
   { id: "hesaplar", label: "Hesaplar" },
 ];
 
@@ -274,6 +275,63 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             )}
           </div>
           <p className="hint mt-3">Kurulum adımları, araç tanımları ve hazır Türkçe talimat: <code>docs/sesli-asistan.md</code></p>
+        </Section>
+
+        {/* ---------------- Hatirlatma aramalari ---------------- */}
+        <Section
+          id="hatirlatma"
+          icon={BellRing}
+          title="Randevu hatırlatma"
+          description="Yapay zeka, randevudan önce müşteriyi arayıp hatırlatır; müşteri onaylayabilir veya iptal edebilir."
+          actions={data.tenant.reminderEnabled ? <Badge tone="ok">Açık</Badge> : <Badge>Kapalı</Badge>}
+        >
+          <ActionForm action={saveReminderSettingsAction} className="grid gap-4 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3.5 py-3 sm:col-span-2">
+              <input type="checkbox" name="enabled" defaultChecked={data.tenant.reminderEnabled} className="size-4 accent-[var(--brand)]" />
+              <span className="text-sm font-medium">Hatırlatma aramalarını aç</span>
+            </label>
+            <div>
+              <label className="label" htmlFor="hoursBefore">Ne zaman aransın</label>
+              <select className="input" id="hoursBefore" name="hoursBefore" defaultValue={data.tenant.reminderHoursBefore}>
+                {[2, 3, 4, 6, 12, 24, 48].map((h) => <option key={h} value={h}>Randevudan {h} saat önce</option>)}
+              </select>
+            </div>
+            <div>
+              <span className="label">Arama yapılabilecek saatler</span>
+              <div className="grid grid-cols-2 gap-2">
+                <input className="input tabular" type="time" name="windowStart" defaultValue={minutesToHHMM(data.tenant.reminderWindowStartMin)} aria-label="Başlangıç" />
+                <input className="input tabular" type="time" name="windowEnd" defaultValue={minutesToHHMM(Math.min(data.tenant.reminderWindowEndMin, 1439))} aria-label="Bitiş" />
+              </div>
+            </div>
+            <div className="sm:col-span-2 rounded-xl bg-surface-2 p-3.5 text-[13px] text-fg-2">
+              Giden arama için sesli AI platformunda (ör. Vapi) <b>ayrı bir hatırlatma asistanı</b> oluşturun ve sanal numaranızı ona bağlayın.
+              Kurulum ve hazır Türkçe talimat: <code>docs/sesli-asistan.md</code> → “Hatırlatma aramaları”.
+            </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="apiKey">Platform API anahtarı</label>
+              <input className="input" id="apiKey" name="apiKey" type="password" autoComplete="off" maxLength={200}
+                placeholder={data.tenant.outboundApiKeyEnc ? "•••••••• (kayıtlı — değiştirmek için yeni anahtar girin)" : "Özel (private) API anahtarı"} />
+              <p className="hint">Anahtar şifrelenerek saklanır ve bir daha gösterilmez.</p>
+              {data.tenant.outboundApiKeyEnc && (
+                <label className="mt-2 flex items-center gap-2 text-xs text-fg-3">
+                  <input type="checkbox" name="clearKey" className="size-3.5" /> Kayıtlı anahtarı sil
+                </label>
+              )}
+            </div>
+            <div>
+              <label className="label" htmlFor="assistantId">Hatırlatma asistanı kimliği</label>
+              <input className="input" id="assistantId" name="assistantId" defaultValue={data.tenant.outboundAssistantId ?? ""} maxLength={100} autoComplete="off" />
+            </div>
+            <div>
+              <label className="label" htmlFor="phoneNumberId">Numara kimliği (phone number ID)</label>
+              <input className="input" id="phoneNumberId" name="phoneNumberId" defaultValue={data.tenant.outboundPhoneNumberId ?? ""} maxLength={100} autoComplete="off" />
+            </div>
+            <p className="hint sm:col-span-2 -mt-1">
+              Arama yalnızca müşteri randevuyu hatırlatma süresinden önce aldıysa yapılır, ulaşılamazsa 45 dakika sonra bir kez daha denenir.
+              “Beni aramayın” diyen müşteri bir daha aranmaz.
+            </p>
+            <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
+          </ActionForm>
         </Section>
 
         {/* ---------------- Hesaplar ---------------- */}

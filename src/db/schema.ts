@@ -7,6 +7,8 @@ export const userRole = pgEnum("user_role", ["owner", "staff"]);
 export const appointmentStatus = pgEnum("appointment_status", ["booked", "completed", "cancelled", "no_show"]);
 export const appointmentSource = pgEnum("appointment_source", ["panel", "voice", "web"]);
 
+export type ReminderStatus = "calling" | "reached" | "confirmed" | "cancelled" | "no_answer" | "failed" | "opted_out";
+
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 export const tenants = pgTable("tenants", {
@@ -17,6 +19,13 @@ export const tenants = pgTable("tenants", {
   phoneNumber: text("phone_number"),
   voiceKeyHash: text("voice_key_hash"),
   slotStepMin: integer("slot_step_min").notNull(),
+  reminderEnabled: boolean("reminder_enabled").notNull().default(false),
+  reminderHoursBefore: integer("reminder_hours_before").notNull().default(24),
+  reminderWindowStartMin: integer("reminder_window_start_min").notNull().default(600),
+  reminderWindowEndMin: integer("reminder_window_end_min").notNull().default(1200),
+  outboundApiKeyEnc: text("outbound_api_key_enc"),
+  outboundAssistantId: text("outbound_assistant_id"),
+  outboundPhoneNumberId: text("outbound_phone_number_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -83,6 +92,7 @@ export const customers = pgTable("customers", {
   name: text("name").notNull(),
   phone: text("phone").notNull(),
   notes: text("notes"),
+  reminderOptOut: boolean("reminder_opt_out").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -98,6 +108,11 @@ export const appointments = pgTable("appointments", {
   source: appointmentSource("source").notNull().default("panel"),
   priceCents: integer("price_cents").notNull().default(0),
   notes: text("notes"),
+  reminderStatus: text("reminder_status").$type<ReminderStatus>(),
+  reminderAttempts: integer("reminder_attempts").notNull().default(0),
+  reminderLastAt: ts("reminder_last_at"),
+  reminderCallId: text("reminder_call_id"),
+  confirmedAt: ts("confirmed_at"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });

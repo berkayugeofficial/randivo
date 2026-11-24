@@ -34,6 +34,7 @@ npm run dev          # http://localhost:3000
 Safari → Paylaş → **Ana Ekrana Ekle**, sonra uygulamayı ana ekrandan açıp bildirime izin verin).
 
 Testler: `npm test` (veritabanı çalışıyor olmalı). Tip kontrolü: `npm run typecheck`.
+Hatırlatma zamanlayıcısı (yerelde): `npm run reminders`. Mevcut kurulumda eksik gizli anahtarları eklemek için `npm run setup` yeterlidir.
 Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed -- <salon-kisa-adi>`.
 
 ## Özellikler
@@ -45,6 +46,8 @@ Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed
 - **Müşteri içe aktarma** (sadece sahip): Excel (.xlsx .xls .xlsb), CSV/TSV/TXT (UTF-8 ve Windows-1254), LibreOffice (.ods), Numbers, telefon rehberi (.vcf: iPhone, Android, Google), JSON veya yapıştırılan metin. Sütunlar otomatik bulunur, önizlemede tek tek seçilir; dosya tarayıcıda okunur, sunucuya sadece seçilen isim ve numaralar gider. Kayıtlı numaradan arayan müşteri takvimde kayıtlı adıyla görünür, sesli asistan onu adıyla karşılar; farklı bir isimle alınan randevuda söylenen isim nota eklenir.
 - **Yönetim** (sadece sahip): salon adı, sanal numara, randevu aralığı, hizmetler ve fiyatlar, berberler ve haftalık çalışma saatleri, kapalı günler/izinler, sesli asistan API anahtarı, panel hesapları (sahip/çalışan).
 - **Sesli asistan araçları**: salon bilgisi, boş saat sorgusu (dolu günde en yakın günü önerir), randevu oluşturma, kendi randevularını listeleme ve iptal.
+- **Hatırlatma aramaları**: randevudan 2–48 saat önce yapay zeka müşteriyi arar; onay, iptal, başka saate alma ve "beni aramayın" desteklenir. Durum takvimde rozet olarak görünür, "AI ile hatırlat" ile tek randevu için hemen aranabilir. Platform API anahtarı AES-256-GCM ile şifreli saklanır. Ayrıntılar: [docs/sesli-asistan.md](docs/sesli-asistan.md).
+- **WhatsApp**: takvim, müşteri listesi ve müşteri sayfasında hazır mesajlı WhatsApp düğmesi (hatırlatma veya selamlama).
 - **Bildirim**: panelden veya telefondan oluşturulan/iptal edilen randevular salonun tüm kayıtlı cihazlarına push olarak gider.
 - Ödeme modülü yoktur (ödeme salonda nakit).
 

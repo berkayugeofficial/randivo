@@ -163,3 +163,16 @@ export async function lookupCustomerAction(rawPhone: string): Promise<{ name: st
   );
   return row ?? null;
 }
+
+/** Musteri hatirlatma aramasi istemiyorsa (veya tekrar istiyorsa) */
+export const setReminderOptOutAction = action(
+  { schema: z.object({ id: zUuid, optOut: z.enum(["1", "0"]) }) },
+  async (user, d) => {
+    await withTenant(user.tenantId, async (tx) => {
+      await tx.update(customers).set({ reminderOptOut: d.optOut === "1" }).where(eq(customers.id, d.id));
+      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "customer.reminder_opt_out", entity: "customer", entityId: d.id, meta: { optOut: d.optOut } });
+    });
+    revalidatePath(`${PATH}/${d.id}`);
+    return done(d.optOut === "1" ? "Bu müşteri artık hatırlatma için aranmayacak" : "Hatırlatma aramaları tekrar açıldı");
+  },
+);

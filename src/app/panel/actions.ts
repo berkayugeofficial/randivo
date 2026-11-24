@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { createAppointment, findSlots, getTenantSettings, setAppointmentStatus } from "@/lib/booking";
 import { normalizePhone } from "@/lib/phone";
 import { limit } from "@/lib/rate-limit";
+import { ReminderError, remindNow } from "@/lib/reminders";
 import { formatTime, hhmmToMinutes, isValidDay, localDay, zonedToUtc } from "@/lib/time";
 
 const zDay = z.string().refine(isValidDay, "Geçersiz tarih");
@@ -82,3 +83,15 @@ export async function getSlotsAction(input: { day: string; serviceId: string; st
     return { ok: true as const, times: [...times.keys()] };
   });
 }
+
+/** Randevuyu yapay zeka ile simdi hatirlat (musteriyi arar) */
+export const remindNowAction = action({ schema: z.object({ id: zUuid }) }, async (user, d) => {
+  try {
+    await remindNow(user.tenantId, user.userId, d.id);
+  } catch (err) {
+    if (err instanceof ReminderError) return fail(err.message);
+    throw err;
+  }
+  revalidatePath("/panel");
+  return done("Arama başlatıldı");
+});

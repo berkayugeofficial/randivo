@@ -118,3 +118,81 @@ curl -X POST https://ALANADINIZ/api/voice/tools \
   -H "Authorization: Bearer bvk_..." -H "Content-Type: application/json" \
   -d '{"name":"check_availability","caller":"+905321112233","args":{"date":"yarin","service":"sac kesimi"}}'
 ```
+
+---
+
+# Hatırlatma aramaları (yapay zeka müşteriyi arar)
+
+Randevudan belirli bir süre önce (Yönetim → Randevu hatırlatma: 2–48 saat) yapay zeka müşteriyi arar,
+randevuyu hatırlatır; müşteri **onaylayabilir**, **iptal edebilir**, **başka saate alabilir** ya da
+**"beni aramayın"** diyebilir. Sonuç takvimde rozet olarak görünür: Aranıyor · Hatırlatıldı · Onayladı ·
+Telefonda iptal etti · Ulaşılamadı · Aranmak istemiyor. Takvimdeki **"AI ile hatırlat"** düğmesiyle tek bir
+randevu için hemen arama da başlatılabilir.
+
+## Kurallar
+- Sadece salonun belirlediği saatlerde aranır (varsayılan 10:00–20:00).
+- Randevu hatırlatma süresi içinde alındıysa aranmaz (müşteri zaten yeni randevu aldı).
+- Ulaşılamazsa 45 dakika sonra bir kez daha denenir; en fazla 2 deneme.
+- "Beni aramayın" diyen müşteri (veya müşteri sayfasında "Aranmasın" işaretlenen) bir daha aranmaz.
+- Maliyet/kötüye kullanım sınırı: salon başına saatte 60, numara başına günde 3 arama.
+
+## 1. Platformda hatırlatma asistanı (örnek: Vapi)
+Gelen aramaları karşılayan asistandan **ayrı** bir asistan oluşturun:
+- Aynı Server URL ve anahtar: `https://ALANADINIZ/api/voice/tools` + `Authorization: Bearer bvk_...`
+- Araçlar: `confirm_appointment`, `cancel_appointment`, `check_availability`, `book_appointment`, `opt_out_reminders`
+- Arama sonu raporu (`end-of-call-report`) aynı adrese gönderilmeli; "ulaşılamadı" durumu buradan gelir.
+- İlk mesaj ve talimatta şu değişkenler kullanılabilir (uygulama her aramada doldurur):
+  `{{customerName}} {{customerFirstName}} {{salonName}} {{appointmentId}} {{appointmentDate}} {{appointmentTime}} {{serviceName}} {{staffName}}`
+
+Ek araç tanımları:
+```json
+[
+  { "name": "confirm_appointment",
+    "description": "Musteri randevuya gelecegini onayladiginda cagir.",
+    "parameters": { "type": "object", "required": ["appointment_id"], "properties": {
+      "appointment_id": { "type": "string", "description": "{{appointmentId}}" } } } },
+  { "name": "opt_out_reminders",
+    "description": "Musteri bir daha hatirlatma icin aranmak istemedigini soylerse cagir.",
+    "parameters": { "type": "object", "properties": {} } }
+]
+```
+
+İlk mesaj:
+```
+Merhaba {{customerFirstName}} Bey/Hanım, ben {{salonName}}'un yapay zeka asistanıyım. {{appointmentDate}} saat {{appointmentTime}} {{serviceName}} randevunuzu hatırlatmak için arıyorum. Gelebilecek misiniz?
+```
+
+Talimat:
+```
+Sen {{salonName}} adına randevu hatırlatma araması yapan bir yapay zeka asistanısın. Kısa, kibar ve doğal konuş.
+Randevu: {{appointmentDate}} saat {{appointmentTime}}, {{serviceName}}, berber {{staffName}}. Randevu kimliği: {{appointmentId}}.
+- Müşteri gelecekse confirm_appointment(appointment_id={{appointmentId}}) çağır, teşekkür et ve kapat.
+- Gelemeyecekse başka bir saat isteyip istemediğini sor. İsterse check_availability ile boş saatleri bul,
+  seçtiği saat için book_appointment çağır, ardından eski randevu için cancel_appointment çağır.
+  İstemezse sadece cancel_appointment çağır.
+- "Beni aramayın", "bir daha aramayın" derse opt_out_reminders çağır, özür dile ve kapat.
+- Telesekretere düştüysen kısa bir hatırlatma mesajı bırak ve kapat.
+- Kimlik, ödeme veya kişisel bilgi isteme. Konu dışı konuşmaya girme. Görüşmeyi 1-2 dakikada bitir.
+```
+
+## 2. Uygulamada
+Yönetim → **Randevu hatırlatma**: platformun özel API anahtarı (şifreli saklanır), hatırlatma asistanı kimliği,
+numara kimliği (phone number ID), ne zaman aranacağı ve arama saatleri.
+
+## 3. Zamanlayıcı
+Uygulama 5 dakikada bir `POST /api/cron/reminders` çağrılmalıdır (`Authorization: Bearer <CRON_SECRET>`):
+- Vercel: `vercel.json` → `{"crons":[{"path":"/api/cron/reminders","schedule":"*/5 * * * *"}]}` ve `CRON_SECRET` ortam değişkeni
+- Kendi sunucunuz: `*/5 * * * * curl -s -X POST -H "Authorization: Bearer $CRON_SECRET" https://ALANADINIZ/api/cron/reminders`
+- Yerelde: `npm run reminders`
+- Gerçek arama yapmadan denemek için `.env.local` içine `VOICE_OUTBOUND_DRY_RUN=1` ekleyin (aramalar sadece loglanır).
+
+## 4. Yasal notlar (hukuki danışmanlık değildir)
+- Randevu hatırlatma bilgilendirme amaçlıdır; tanıtım/kampanya araması **yapılmamalıdır** (bu, İYS onayı gerektirir).
+- Aramanın başında yapay zeka olduğunu söyleyin; "beni aramayın" talebine her zaman uyulur (sistem bunu kaydeder).
+- KVKK aydınlatma metninde müşterilere hatırlatma araması yapılabileceğini belirtin.
+- Platformun ses kaydı/transkript ayarlarını gözden geçirin; gerekmiyorsa kapatın.
+
+# WhatsApp
+Takvimde, müşteri listesinde ve müşteri sayfasında WhatsApp düğmesi vardır. Tıklayınca WhatsApp hazır bir mesajla
+açılır (randevu kartında hatırlatma mesajı); mesaj gönderilmeden önce düzenlenebilir. Ek bir hesap veya API gerekmez.
+Otomatik (insansız) WhatsApp mesajı için WhatsApp Business Platform (Cloud API) onayı ve onaylı mesaj şablonları gerekir.

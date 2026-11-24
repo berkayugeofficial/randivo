@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { and, desc, eq, ilike, notLike, or, sql } from "drizzle-orm";
-import { Phone, Search, Upload, UserPlus, Users } from "lucide-react";
+import { Search, Upload, UserPlus, Users } from "lucide-react";
+import { CallButton, WhatsAppButton } from "@/components/contact-buttons";
+import { greetingMessage } from "@/lib/whatsapp";
 import { withTenant } from "@/db/client";
 import { appointments, customers } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
@@ -80,9 +82,10 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
                     {c.last && <> · son {fmtDate(c.last)}</>}
                   </p>
                 </Link>
-                <a href={`tel:${c.phone}`} className="icon-btn border border-line" aria-label={`${c.name} ara`} title={c.phone}>
-                  <Phone className="size-4" />
-                </a>
+                <div className="flex shrink-0 gap-1.5">
+                  <WhatsAppButton phone={c.phone} iconOnly text={greetingMessage({ name: c.name, salon: user.tenantName })} />
+                  <CallButton phone={c.phone} iconOnly />
+                </div>
               </li>
             ))}
           </ul>

@@ -23,17 +23,22 @@ export function ActionForm({ action, children, className, resetOnSuccess, confir
     if (state?.ok && resetOnSuccess) ref.current?.reset();
   }, [state, resetOnSuccess]);
   const showMsg = state?.message && !(quiet && state.ok);
+  // Alanlar "display: contents" fieldset icinde: grid/flex "gap" calisir ama "space-y-*"
+  // formun dogrudan cocuklarina (fieldset) uygulanir ve etkisiz kalir. Bu siniflari fieldset'e tasi.
+  const tokens = (className ?? "").split(/\s+/).filter(Boolean);
+  const spacing = tokens.filter((t) => /^space-y-/.test(t));
+  const formClass = tokens.filter((t) => !/^space-y-/.test(t)).join(" ") || undefined;
   return (
     <form
       ref={ref}
       action={formAction}
-      className={className}
+      className={formClass}
       aria-busy={pending}
       onSubmit={(e) => {
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
     >
-      <fieldset disabled={pending} className="contents">
+      <fieldset disabled={pending} className={clsx("contents", spacing)}>
         {children}
       </fieldset>
       {(showMsg || state?.fieldErrors) && (

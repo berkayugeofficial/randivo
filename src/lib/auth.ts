@@ -6,7 +6,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { hash, verify } from "@node-rs/argon2";
 import { eq, sql } from "drizzle-orm";
 import { db, withTenant } from "@/db/client";
-import { sessions, tenants, users } from "@/db/schema";
+import { sessions, tenants, users, type TenantStatus } from "@/db/schema";
 
 // OWASP onerisi: Argon2id, 19 MiB bellek, 2 iterasyon
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1 } as const;
@@ -62,6 +62,9 @@ export type SessionUser = {
   tenantName: string;
   timezone: string;
   emailVerified: boolean;
+  /** Salon onaylanmadan (pending) ya da askidayken (suspended) panel kilitli */
+  tenantStatus: TenantStatus;
+  tenantStatusNote: string | null;
 };
 
 /** Istek basina bir kez calisir (React cache). Gecersiz oturumda null. */
@@ -78,7 +81,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     const [row] = await tx
       .select({
         name: users.name, email: users.email, role: users.role, tenantName: tenants.name, timezone: tenants.timezone,
-        emailVerifiedAt: users.emailVerifiedAt,
+        emailVerifiedAt: users.emailVerifiedAt, tenantStatus: tenants.status, tenantStatusNote: tenants.statusNote,
       })
       .from(users)
       .innerJoin(tenants, eq(tenants.id, users.tenantId))
@@ -98,6 +101,19 @@ export async function requireUser(): Promise<SessionUser> {
 export async function requireOwner(): Promise<SessionUser> {
   const s = await requireUser();
   if (s.role !== "owner") redirect("/panel?hata=yetki");
+  return s;
+}
+
+/** Sunucu aksiyonlari icin: salon onayli (active) degilse panel ana sayfasina (bekleme ekrani) yonlendirir */
+export async function requireActiveUser(): Promise<SessionUser> {
+  const s = await requireUser();
+  if (s.tenantStatus !== "active") redirect("/panel");
+  return s;
+}
+
+export async function requireActiveOwner(): Promise<SessionUser> {
+  const s = await requireOwner();
+  if (s.tenantStatus !== "active") redirect("/panel");
   return s;
 }
 

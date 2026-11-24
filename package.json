@@ -13,6 +13,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "reminders": "tsx scripts/reminder-worker.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "test": "vitest run"
   },
   "dependencies": {

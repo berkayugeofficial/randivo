@@ -33,8 +33,13 @@ export const tenants = pgTable("tenants", {
   smsMonthlyLimit: integer("sms_monthly_limit").notNull().default(300),
   address: text("address"),
   mapsUrl: text("maps_url"),
+  /** pending: yonetici onayi bekliyor, suspended: askida. Sadece platform fonksiyonlari degistirir. */
+  status: text("status").$type<TenantStatus>().notNull().default("active"),
+  statusChangedAt: ts("status_changed_at"),
+  statusNote: text("status_note"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+export type TenantStatus = "pending" | "active" | "suspended";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),

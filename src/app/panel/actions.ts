@@ -7,7 +7,7 @@ import { withTenant } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
-import { requireUser } from "@/lib/auth";
+import { requireActiveUser } from "@/lib/auth";
 import { createAppointment, findSlots, getTenantSettings, rescheduleAppointment, setAppointmentStatus } from "@/lib/booking";
 import { normalizePhone } from "@/lib/phone";
 import { limit } from "@/lib/rate-limit";
@@ -91,7 +91,7 @@ export const rescheduleAction = action(
 
 /** Randevu formlari icin bos saatleri getirir (salt okunur). excludeId: saati degistirilen randevu. */
 export async function getSlotsAction(input: { day: string; serviceId: string; staffId?: string; excludeId?: string }) {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const, error: "Çok fazla istek" };
   const p = z
     .object({ day: zDay, serviceId: zUuid, staffId: z.union([zUuid, z.literal("")]).optional(), excludeId: zUuid.optional() })
@@ -127,7 +127,7 @@ export const remindNowAction = action({ schema: z.object({ id: zUuid }) }, async
 
 /** Berber WhatsApp'tan hatirlatma gonderdi: isaretle (otomatik SMS bu randevuya gitmez). */
 export async function markWhatsAppSentAction(id: string) {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   if (!z.string().uuid().safeParse(id).success) return { ok: false as const };
   if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const };
   await withTenant(user.tenantId, async (tx) => {

@@ -36,7 +36,7 @@ export async function notifyTenant(tenantId: string, payload: PushPayload) {
           );
         } catch (err) {
           if (err instanceof WebPushError && (err.statusCode === 404 || err.statusCode === 410)) dead.push(s.id);
-          else console.error("push gonderilemedi", (err as Error).message);
+          else console.error("push gonderilemedi", (err as Error).message); // tek bildirim: sistemi bozmaz, kaydedilmez
         }
       }),
     );

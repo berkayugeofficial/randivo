@@ -15,7 +15,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <AuthShell
       title="Tekrar hoş geldiniz"
       subtitle="Salon panelinize giriş yapın."
-      footer={<>Salonunuz henüz kayıtlı değil mi? <Link href="/kayit" className="font-semibold text-fg underline-offset-4 hover:underline">Salon oluşturun</Link></>}
+      footer={<>Salonunuz henüz kayıtlı değil mi? <Link href="/kayit" className="font-semibold text-fg underline-offset-4 hover:underline">Nasıl hesap açılır?</Link></>}
     >
       {resetDone && (
         <p role="status" className="mb-5 flex items-start gap-2 rounded-xl bg-ok-soft px-3 py-2.5 text-[13px] text-ok">

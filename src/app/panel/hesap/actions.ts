@@ -15,6 +15,7 @@ const PATH = "/panel/hesap";
 /** Sifre degistirme: mevcut sifre sorulur; basarida bu cihaz disindaki tum oturumlar kapanir. */
 export const changePasswordAction = action(
   {
+    account: true,
     schema: z
       .object({ current: z.string().min(1, "Mevcut şifrenizi girin").max(200), password: zPassword, password2: z.string() })
       .refine((d) => d.password === d.password2, { message: "Yeni şifreler aynı değil", path: ["password2"] })
@@ -38,7 +39,7 @@ export const changePasswordAction = action(
 );
 
 /** Tek bir oturumu kapatir (sadece kendi oturumlari; bu cihaz haric) */
-export const revokeSessionAction = action({ schema: z.object({ id: zUuid }) }, async (user, d) => {
+export const revokeSessionAction = action({ account: true, schema: z.object({ id: zUuid }) }, async (user, d) => {
   if (d.id === user.sessionId) return fail("Bu cihazdan çıkmak için Çıkış yap düğmesini kullanın.");
   await withTenant(user.tenantId, async (tx) => {
     await tx.delete(sessions).where(and(eq(sessions.id, d.id), eq(sessions.userId, user.userId)));
@@ -49,7 +50,7 @@ export const revokeSessionAction = action({ schema: z.object({ id: zUuid }) }, a
 });
 
 /** Bu cihaz disindaki tum oturumlari kapatir (telefon kayboldu, baskasi girmis olabilir...) */
-export const revokeOtherSessionsAction = action({ schema: z.object({}) }, async (user) => {
+export const revokeOtherSessionsAction = action({ account: true, schema: z.object({}) }, async (user) => {
   const n = await withTenant(user.tenantId, async (tx) => {
     const res = await tx.delete(sessions)
       .where(and(eq(sessions.userId, user.userId), ne(sessions.id, user.sessionId)))
@@ -62,7 +63,7 @@ export const revokeOtherSessionsAction = action({ schema: z.object({}) }, async 
 });
 
 /** Dogrulama e-postasini tekrar gonder */
-export const resendVerificationAction = action({ schema: z.object({}) }, async (user) => {
+export const resendVerificationAction = action({ account: true, schema: z.object({}) }, async (user) => {
   if (user.emailVerified) return done("E-postanız zaten doğrulanmış");
   if (!(await limit("verifyResendPerUser", user.userId))) return fail("Çok fazla istek. Bir saat sonra tekrar deneyin.");
   await sendEmailVerification(user.userId);

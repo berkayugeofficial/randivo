@@ -29,11 +29,12 @@ npm run db:migrate   # şema, RLS politikaları, kısıtlı app_user rolü
 npm run dev          # http://localhost:3000
 ```
 
-`/kayit` adresinden salon oluşturun, ardından **Yönetim** sayfasından hizmetleri, sanal numarayı ve
+Önce kendinize yazılım yöneticisi hesabı açın: `npm run admin:create -- --email sen@ornek.com --name "Ad Soyad"` (şifre ekranda görünmeden sorulur).
+`/yonetici` → **Davetler**'den bir davet linki oluşturup açın, salonu kurun ve **Salonlar**'dan onaylayın. Ardından salon panelinde **Yönetim** sayfasından hizmetleri, sanal numarayı ve
 çalışma saatlerini girin. Sağ üstteki 🔔 ile o cihazda bildirimleri açın (iPhone'da önce
 Safari → Paylaş → **Ana Ekrana Ekle**, sonra uygulamayı ana ekrandan açıp bildirime izin verin).
 
-Testler: `npm test` (veritabanı çalışıyor olmalı). Tip kontrolü: `npm run typecheck`.
+Testler: `npm test` (veritabanı çalışıyor olmalı; testlerin açtığı @test.local salonları test öncesi ve sonrası otomatik silinir). Tip kontrolü: `npm run typecheck`.
 Hatırlatma zamanlayıcısı (yerelde): `npm run reminders`. Mevcut kurulumda eksik gizli anahtarları eklemek için `npm run setup` yeterlidir.
 Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed -- <salon-kisa-adi>`.
 
@@ -60,6 +61,11 @@ Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed
 - **Takvim**: randevular tek satırda görünür, dokununca işlemler açılır. Her randevuda tek durum etiketi vardır (Geleceğim dedi, SMS gitti, WhatsApp gitti, SMS gitmedi, Ulaşılamadı, Saati geldi, Bekliyor). "Tamamlandı" randevudan 30 dk önce, "Gelmedi" saati gelince görünür; bugünün saati gelmiş randevuları açık gelir. **Saati değiştir** ile randevu başka gün/saate veya berbere taşınır (hizmet aynı kalır); hatırlatma yeni saat için sıfırlanır.
 - **WhatsApp**: takvim, müşteri listesi ve müşteri sayfasında hazır mesajlı WhatsApp düğmesi (hatırlatma veya selamlama).
 - **Bildirim**: panelden veya telefondan oluşturulan/iptal edilen randevular salonun tüm kayıtlı cihazlarına push olarak gider.
+- **Yazılım yönetici paneli** (`/yonetici`, salon hesaplarından ayrı giriş): 
+  - *Davetler*: yeni salon sadece buradan üretilen tek kullanımlık, süreli linkle (`/kayit/<jeton>`) açılır; link kopyalanır ya da WhatsApp'la gönderilir, kullanılmamışsa iptal edilebilir.
+  - *Salonlar*: davetle açılan salon **onay bekler** (panel kilitli, online sayfa kapalı); onaylayınca sahibine e-posta gider. Salon askıya alınabilir (panel, online sayfa, telefon asistanı ve SMS hatırlatma durur) ve yeniden açılabilir. Her salon için çalışıyor / kısmen sorunlu / çalışmıyor durumu: sadece işi bozan şeylere bakılır (berber, hizmet ya da çalışma saati yok; SMS'ler gitmiyor; açık hata var). Filtre: Tümü, Sorunlu, Onay bekleyen, Askıda.
+  - *Genel bakış*: tek bir "sorunlar" listesi (sistem bileşenleri, sistem geneli hatalar ve çalışmayan salonlar; her biri ilgili sayfaya gider), onay bekleyenler ve sistem bileşenlerinin durumu.
+  - *Hatalar*: sadece bir şeyin çalışmasını engelleyen hatalar kaydedilir: SMS'in kalıcı olarak gitmemesi (tekrar denemeler bittikten sonra), e-postanın gitmemesi, zamanlayıcının çökmesi, telefon asistanı ve online randevu işlemlerinin başarısız olması, panelde beklenmeyen hata, yakalanmamış sunucu hatası, canlı takvimin başlamaması. Tek bildirim, geçersiz müşteri numarası, yanlış şifre denemesi gibi sistemi bozmayan durumlar kaydedilmez. Aynı hata tek satırda toplanır (sayaç), her biri için etkisi ve adım adım çözümü gösterilir; "Çözüldü" denebilir. İlk kez görülen kritik hata yöneticilere e-postayla bildirilir. Kayıtlarda e-posta, telefon ve anahtar benzeri değerler temizlenir.
 - Ödeme modülü yoktur (ödeme salonda nakit).
 
 ## Güvenlik
@@ -82,6 +88,7 @@ Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed
 | IP sahteciliği | Rate limit için `X-Forwarded-For`'un istemcinin yazabildiği ilk değerine güvenilmez; `CLIENT_IP_HEADER`, `x-real-ip` ya da son proxy'nin eklediği değer kullanılır. |
 | SSRF | Push abonelik adresi sadece bilinen tarayıcı push servisleri olabilir (FCM, Mozilla, Apple, WNS); bildirim tıklaması yalnızca kendi sitemize yönlenir. |
 | İş kuralları | "Tamamlandı/Gelmedi" sunucuda da saat kuralına bağlı; müşteri bir randevunun saatini günde en fazla 3 kez değiştirebilir; telefon asistanı geçmiş tarihe ve 1 haftadan (bugün + 7 gün) ileriye randevu vermez, geçmiş randevuyu onaylayıp iptal edemez. |
+| Yönetici paneli | Salon kullanıcılarından ayrı hesap ve oturum (12 saat, `SameSite=Strict`, üretimde `__Host-` çerez); 5 hatalı denemede 15 dk kilit, IP/e-posta başına limit; yönetici hesabı sadece sunucuda komutla açılır. Salon kendi onay durumunu değiştiremez (veritabanı tetikleyicisi). Platform tabloları uygulama rolüne kapalı, sadece fonksiyonlarla erişilir; tüm yönetici işlemleri `platform_audit`'e yazılır. |
 | Diğer | HSTS (üretim), `nosniff`, sıkı `Permissions-Policy`, `poweredByHeader` kapalı, hata mesajlarında iç detay yok, sağlık ucunda iş verisi yok. Tünel (geliştirme) izinleri üretimde kapalı. |
 
 ### Üretime çıkmadan önce

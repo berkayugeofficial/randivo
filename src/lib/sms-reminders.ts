@@ -6,6 +6,8 @@ import { bookingLink } from "./booking-link";
 import { maskPhone } from "./phone";
 import { classifyFetchError } from "./reminder-retry";
 import { sendSms } from "./sms";
+import { smsErrorCode } from "./error-catalog";
+import { logEvent } from "./logger";
 import { relativeDayText, smsBackoffMin, smsReminderText } from "./sms-text";
 import { addDays, formatDayLong, formatTime, localDay, todayIn, zonedToUtc } from "./time";
 
@@ -58,6 +60,13 @@ export async function runSmsCycle(limit = 50): Promise<SmsCycleResult> {
       const e = classifyFetchError(err);
       const retry = e.transient && r.attempts < MAX_ATTEMPTS;
       console.error("hatirlatma sms", maskPhone(r.customer_phone), retry ? "tekrar denenecek" : "basarisiz", e.message);
+      // Sadece isi bozan durum kaydedilir: tekrar denenecekse (gecici) ya da tek musterinin numarasi hataliysa kayit yok.
+      // Ayar/saglayici kaynakli hatalar tum salonlari etkiler: salona baglanmadan tek kayit.
+      const code = retry ? null : smsErrorCode(e.message);
+      if (code) {
+        const perSalon = code === "sms.iys" || code === "sms.text" || code === "sms.unknown";
+        void logEvent({ code, source: "sms-hatirlatma", tenantId: perSalon ? r.tenant_id : null, message: e.message, detail: { deneme: r.attempts } });
+      }
       await withTenant(r.tenant_id, (tx) =>
         tx.update(a)
           .set({

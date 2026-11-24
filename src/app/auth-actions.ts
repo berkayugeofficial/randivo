@@ -13,6 +13,9 @@ import { limit } from "@/lib/rate-limit";
 import { clientIp, userAgent } from "@/lib/request";
 import { done, fail, formToObject, zPassword, zodErrors, type ActionResult } from "@/lib/action";
 import { pgCode } from "@/lib/booking";
+import { logEvent } from "@/lib/logger";
+import { INVITE_RE } from "@/lib/invites";
+import { notifyAdminsNewSalon } from "@/lib/admin-notify";
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
@@ -45,29 +48,41 @@ const registerSchema = z.object({
   ownerName: z.string().trim().min(1, "Zorunlu").max(120),
   email: z.string().trim().toLowerCase().email("Geçersiz e-posta").max(200),
   password: zPassword,
+  invite: z.string().regex(INVITE_RE, "Davet linki geçersiz"),
 });
 
+/**
+ * Salon kaydi sadece yoneticinin gonderdigi davet linkiyle yapilir (/kayit/<jeton>).
+ * Salon "onay bekliyor" durumunda acilir; yonetici onaylayana kadar panel kilitli kalir.
+ */
 export async function registerAction(_: ActionResult, fd: FormData): Promise<ActionResult> {
   const ip = await clientIp();
   if (!(await limit("registerPerIp", ip))) return fail("Çok fazla kayıt denemesi. Daha sonra tekrar deneyin.");
   const parsed = registerSchema.safeParse(formToObject(fd));
-  if (!parsed.success) return fail("Lütfen alanları kontrol edin.", zodErrors(parsed.error));
+  if (!parsed.success) {
+    return parsed.error.issues.some((i) => i.path[0] === "invite")
+      ? fail("Davet linki geçersiz. Size gönderilen linki yeniden açın.")
+      : fail("Lütfen alanları kontrol edin.", zodErrors(parsed.error));
+  }
   const d = parsed.data;
   let ids: { tenant_id: string; user_id: string } | undefined;
   try {
     const rows = await db.execute<{ tenant_id: string; user_id: string }>(
-      sql`select * from register_tenant(${d.salonName}, ${d.slug}, ${d.email}, ${d.ownerName}, ${await hashPassword(d.password)})`,
+      sql`select * from register_tenant_with_invite(${sha256(d.invite)}, ${d.salonName}, ${d.slug}, ${d.email}, ${d.ownerName}, ${await hashPassword(d.password)})`,
     );
     ids = rows[0];
   } catch (err) {
-    if (pgCode(err) === "23505") return fail("Bu e-posta veya salon adresi zaten kullanılıyor.");
-    console.error("kayit hatasi", err);
+    const code = pgCode(err);
+    if (code === "IV001") return fail("Bu davet linki kullanılmış, iptal edilmiş ya da süresi dolmuş. Yeni bir link isteyin.");
+    if (code === "23505") return fail("Bu e-posta veya salon adresi zaten kullanılıyor.");
+    void logEvent({ code: "auth.register", source: "kayit", error: err });
     return fail("Kayıt oluşturulamadı.");
   }
   if (!ids) return fail("Kayıt oluşturulamadı.");
   await sendEmailVerification(ids.user_id).catch((err) => console.error("dogrulama e-postasi", (err as Error).message));
+  after(() => notifyAdminsNewSalon({ salonName: d.salonName, ownerName: d.ownerName }).catch(() => {}));
   await createSession(ids.user_id, ids.tenant_id, { ip, userAgent: await userAgent() });
-  redirect("/panel/yonetim?hosgeldin=1");
+  redirect("/panel");
 }
 
 // ---------------- Sifre sifirlama ----------------

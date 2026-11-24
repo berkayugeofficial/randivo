@@ -7,7 +7,7 @@ import { withTenant } from "@/db/client";
 import { appointments, customers } from "@/db/schema";
 import { action, done, fail, zName, zOptText, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
-import { requireOwner, requireUser } from "@/lib/auth";
+import { requireActiveOwner, requireActiveUser } from "@/lib/auth";
 import { pgCode } from "@/lib/booking";
 import { normalizePhone } from "@/lib/phone";
 import { limit } from "@/lib/rate-limit";
@@ -19,7 +19,7 @@ const MAX_BATCH = 1000;
 
 /** Onizleme icin: bu numaralardan hangileri zaten kayitli? (sadece sahip) */
 export async function checkExistingAction(phones: string[]): Promise<{ ok: true; existing: Record<string, string> } | { ok: false; error: string }> {
-  const user = await requireOwner();
+  const user = await requireActiveOwner();
   if (!(await limit("importPerUser", user.userId))) return { ok: false, error: "Çok fazla istek. Biraz sonra tekrar deneyin." };
   const p = z.array(z.string().regex(/^\+[1-9]\d{7,14}$/)).max(25_000).safeParse(phones);
   if (!p.success) return { ok: false, error: "Geçersiz liste" };
@@ -46,7 +46,7 @@ const importSchema = z.object({
  * Numaralar sunucuda tekrar dogrulanir/normallestirilir; istemciye guvenilmez.
  */
 export async function importCustomersAction(input: z.input<typeof importSchema>) {
-  const user = await requireOwner();
+  const user = await requireActiveOwner();
   if (!(await limit("importPerUser", user.userId))) return { ok: false as const, error: "Çok fazla istek. Biraz sonra tekrar deneyin." };
   const p = importSchema.safeParse(input);
   if (!p.success) return { ok: false as const, error: "Liste doğrulanamadı." };
@@ -155,7 +155,7 @@ export const deleteCustomerAction = action({ owner: true, schema: z.object({ id:
 
 /** Yeni randevu formunda: numara kayitliysa ismini getir */
 export async function lookupCustomerAction(rawPhone: string): Promise<{ name: string; phone: string } | null> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   if (typeof rawPhone !== "string" || rawPhone.length > 32) return null;
   if (!(await limit("mutationPerUser", user.userId))) return null;
   const phone = normalizePhone(rawPhone);
@@ -185,7 +185,7 @@ export type CustomerHit = { id: string; name: string; phone: string };
  * Ismi aranan kelimeyle baslayanlar once gelir. En fazla 8 sonuc.
  */
 export async function searchCustomersAction(raw: string): Promise<CustomerHit[]> {
-  const user = await requireUser();
+  const user = await requireActiveUser();
   if (typeof raw !== "string") return [];
   const q = raw.trim().slice(0, 60);
   const digits = q.replace(/\D/g, "").replace(/^0/, "");

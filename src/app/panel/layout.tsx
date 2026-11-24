@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, LogOut, MailWarning, Plus, Scissors, Settings, Users } from "lucide-react";
-import { requireUser } from "@/lib/auth";
+import { BellRing, CalendarDays, ChartColumnBig, CircleUserRound, Hourglass, LogOut, MailWarning, PauseCircle, Plus, Scissors, Settings, Users } from "lucide-react";
+import { requireUser, type SessionUser } from "@/lib/auth";
 import { logoutAction } from "../auth-actions";
 import { LiveRefresh } from "@/components/live-refresh";
 import { PushToggle } from "@/components/push-toggle";
@@ -9,6 +9,7 @@ import { Avatar } from "@/components/ui";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  if (user.tenantStatus !== "active") return <SalonLocked user={user} />;
   const owner = user.role === "owner";
   const vapid = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? "";
 
@@ -115,6 +116,38 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           {nav.slice(mid).map((n) => <TabLink key={n.href} href={n.href} icon={n.icon}>{n.label}</TabLink>)}
         </div>
       </nav>
+    </div>
+  );
+}
+
+/** Onay bekleyen ya da askidaki salon: panel yerine bilgi ekrani (aksiyonlar sunucuda da engelli) */
+function SalonLocked({ user }: { user: SessionUser }) {
+  const pending = user.tenantStatus === "pending";
+  return (
+    <div className="flex min-h-dvh items-center justify-center px-5 py-10">
+      <div className="card w-full max-w-md p-6 text-center sm:p-8">
+        <span className={`mx-auto flex size-12 items-center justify-center rounded-2xl ${pending ? "bg-warn-soft text-warn" : "bg-bad-soft text-bad"}`}>
+          {pending ? <Hourglass className="size-6" /> : <PauseCircle className="size-6" />}
+        </span>
+        <h1 className="mt-4 text-xl font-semibold tracking-tight">
+          {pending ? "Salonunuz onay bekliyor" : "Hesabınız geçici olarak durduruldu"}
+        </h1>
+        <p className="mt-2 text-[15px] text-fg-2">
+          {pending
+            ? `"${user.tenantName}" için kaydınız alındı. Onaylandığında ${user.email} adresine e-posta göndereceğiz; bu sayfayı yenileyerek de kontrol edebilirsiniz.`
+            : `"${user.tenantName}" salonunun paneli, online randevu sayfası ve hatırlatmaları şu an kapalı.`}
+        </p>
+        {!pending && user.tenantStatusNote && (
+          <p className="mt-3 rounded-xl bg-surface-2 px-3 py-2.5 text-left text-[13px] text-fg-2">Not: {user.tenantStatusNote}</p>
+        )}
+        {!pending && <p className="mt-3 text-[13px] text-fg-3">Bilgi almak için bizimle iletişime geçin.</p>}
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-center">
+          {pending && <Link href="/panel" className="btn btn-primary">Yenile</Link>}
+          <form action={logoutAction}>
+            <button type="submit" className="btn btn-secondary w-full"><LogOut className="size-4" />Çıkış yap</button>
+          </form>
+        </div>
+      </div>
     </div>
   );
 }

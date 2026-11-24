@@ -1,5 +1,7 @@
 import "server-only";
 import { env } from "./env";
+import { mailErrorCode } from "./error-catalog";
+import { logEvent } from "./logger";
 
 export type Mail = { to: string; subject: string; text: string; html: string };
 
@@ -16,7 +18,7 @@ export async function sendMail(m: Mail): Promise<boolean> {
       console.info(`\n[e-posta / gelistirme] Kime: ${m.to}\nKonu: ${m.subject}\n\n${m.text}\n`);
       return true;
     }
-    console.error("e-posta gonderilemedi: RESEND_API_KEY / MAIL_FROM tanimli degil");
+    void logEvent({ code: "mail.config", source: "mail", message: "RESEND_API_KEY / MAIL_FROM tanımlı değil" });
     return false;
   }
   try {
@@ -27,12 +29,13 @@ export async function sendMail(m: Mail): Promise<boolean> {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) {
-      console.error("e-posta gonderilemedi", res.status, (await res.text().catch(() => "")).slice(0, 200));
+      const body = (await res.text().catch(() => "")).slice(0, 200);
+      void logEvent({ code: mailErrorCode(res.status), source: "mail", message: `Resend HTTP ${res.status}: ${body}`, detail: { status: res.status } });
       return false;
     }
     return true;
   } catch (err) {
-    console.error("e-posta gonderilemedi", (err as Error).message);
+    void logEvent({ code: mailErrorCode(null), source: "mail", error: err });
     return false;
   }
 }
@@ -69,4 +72,19 @@ export function passwordResetMail(p: { to: string; name: string; link: string; m
 Bu isteği siz yapmadıysanız bu e-postayı yok sayabilirsiniz; şifreniz değişmez.</p>
 </body></html>`;
   return { to: p.to, subject: "Şifre sıfırlama", text, html };
+}
+
+/** Kisa bilgilendirme e-postasi: selam, birkac paragraf, istege bagli dugme. */
+export function noticeMail(p: { to: string; subject: string; name?: string; paragraphs: string[]; button?: { label: string; link: string } }): Mail {
+  const first = p.name ? (p.name.trim().split(/\s+/)[0] ?? p.name) : null;
+  const text =
+    (first ? `Merhaba ${first},\n\n` : "") +
+    p.paragraphs.join("\n\n") +
+    (p.button ? `\n\n${p.button.label}: ${p.button.link}` : "");
+  const html = `<!doctype html><html lang="tr"><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#16171a;line-height:1.5">
+${first ? `<p>Merhaba ${esc(first)},</p>` : ""}
+${p.paragraphs.map((x) => `<p>${esc(x)}</p>`).join("\n")}
+${p.button ? `<p><a href="${esc(p.button.link)}" style="display:inline-block;background:#16171a;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:600">${esc(p.button.label)}</a></p>` : ""}
+</body></html>`;
+  return { to: p.to, subject: p.subject, text, html };
 }

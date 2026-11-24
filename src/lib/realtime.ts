@@ -1,6 +1,7 @@
 import "server-only";
 import postgres from "postgres";
 import { env } from "./env";
+import { logEvent } from "./logger";
 
 type Listener = () => void;
 type Hub = { subs: Map<string, Set<Listener>>; started?: Promise<void> };
@@ -17,7 +18,7 @@ function start() {
     });
   })().catch((err) => {
     hub.started = undefined;
-    console.error("realtime dinleyici baslatilamadi", err);
+    void logEvent({ code: "realtime.listen", source: "canli-takvim", error: err });
   });
   return hub.started;
 }

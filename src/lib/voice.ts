@@ -7,6 +7,7 @@ import { BookingError, createAppointment, findSlots, getTenantSettings, setAppoi
 import { normalizePhone } from "./phone";
 import { voiceDayError, voiceLastDay, voiceSearchDays } from "./voice-rules";
 import { limit } from "./rate-limit";
+import { logEvent } from "./logger";
 import { addDays, formatDayLong, formatTime, hhmmToMinutes, isValidDay, localDay, minutesToHHMM, todayIn, zonedToUtc } from "./time";
 
 /**
@@ -225,7 +226,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         ? "Bu saat artik uygun degil. check_availability ile yeniden bos saatleri sorgulayip musteriye baska saat onerin."
         : `Islem yapilamadi: ${err.message}.`;
     }
-    console.error("voice tool hatasi", name, (err as Error).message);
+    void logEvent({ code: "voice.tool", source: "telefon-asistani", tenantId: ctx.tenantId, error: err, detail: { arac: name } });
     return "Sistemde gecici bir sorun olustu. Musteriden ozur dileyip salonu daha sonra aramasini isteyin.";
   }
 }

@@ -11,6 +11,7 @@ import {
 } from "@/lib/public-booking";
 import { limit } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
+import { logEvent } from "@/lib/logger";
 import { hhmmToMinutes, isValidDay, zonedToUtc } from "@/lib/time";
 
 const zDay = z.string().refine(isValidDay, "Geçersiz tarih");
@@ -28,7 +29,7 @@ export async function publicSlotsAction(input: { slug: string; day: string; serv
     return { ok: true as const, times };
   } catch (err) {
     if (err instanceof BookingError) return { ok: false as const, error: err.message };
-    console.error("online bos saat", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: t.id, error: err, detail: { adim: "bos-saat" } });
     return { ok: false as const, error: "Boş saatler alınamadı" };
   }
 }
@@ -82,7 +83,7 @@ export async function publicBookAction(_: ActionResult, fd: FormData): Promise<A
     if (err instanceof BookingError) {
       return fail(err.code === "outside_hours" ? "Bu saat az önce doldu ya da artık uygun değil. Lütfen başka bir saat seçin." : err.message);
     }
-    console.error("online randevu", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: t.id, error: err, detail: { adim: "randevu-al" } });
     return fail("Randevu oluşturulamadı. Lütfen tekrar deneyin.");
   }
   redirect(`/randevum/${token}?yeni=1`);
@@ -96,7 +97,7 @@ export async function confirmBookingAction(_: ActionResult, fd: FormData): Promi
     await confirmManagedBooking(token);
   } catch (err) {
     if (err instanceof BookingError) return fail(err.message);
-    console.error("online onay", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: null, error: err, detail: { adim: "onay" } });
     return fail("Onay kaydedilemedi. Lütfen salonu arayın.");
   }
   revalidatePath(`/randevum/${token}`);
@@ -114,7 +115,7 @@ export async function manageTimesAction(input: { token: string; day: string }) {
     if (!b || !b.canCancel) return { ok: false as const, error: "Bu randevunun saati artık değiştirilemiyor" };
     return { ok: true as const, times: await managedTimes(b, input.day) };
   } catch (err) {
-    console.error("saat degistirme bos saat", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: null, error: err, detail: { adim: "saat-degistirme" } });
     return { ok: false as const, error: "Boş saatler alınamadı" };
   }
 }
@@ -130,7 +131,7 @@ export async function rescheduleBookingAction(_: ActionResult, fd: FormData): Pr
     await rescheduleManagedBooking(token, day, time);
   } catch (err) {
     if (err instanceof BookingError) return fail(err.message);
-    console.error("online saat degistirme", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: null, error: err, detail: { adim: "saat-degistirme" } });
     return fail("Saat değiştirilemedi. Lütfen salonu arayın.");
   }
   revalidatePath(`/randevum/${token}`);
@@ -145,7 +146,7 @@ export async function cancelBookingAction(_: ActionResult, fd: FormData): Promis
     await cancelManagedBooking(token);
   } catch (err) {
     if (err instanceof BookingError) return fail(err.message);
-    console.error("online iptal", err);
+    void logEvent({ code: "booking.online", source: "online-randevu", tenantId: null, error: err, detail: { adim: "iptal" } });
     return fail("Randevu iptal edilemedi. Lütfen salonu arayın.");
   }
   revalidatePath(`/randevum/${token}`);

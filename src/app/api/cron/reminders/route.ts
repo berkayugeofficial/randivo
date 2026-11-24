@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { env, voiceRemindersEnabled } from "@/lib/env";
 import { json } from "@/lib/http";
+import { logEvent } from "@/lib/logger";
 import { recordHeartbeat, runReminderCycle } from "@/lib/reminders";
 import { runSmsCycle } from "@/lib/sms-reminders";
 
@@ -26,11 +27,11 @@ async function handle(req: Request) {
     const calls = voiceRemindersEnabled() ? await runReminderCycle(20) : "devre_disi";
     const result = { sms, calls };
     await recordHeartbeat(true, result);
-    await db.execute(sql`select housekeeping()`).catch(() => {});
+    await db.execute(sql`select housekeeping()`).catch((err) => console.error("housekeeping", (err as Error).message));
     return json({ ok: true, ...result });
   } catch (err) {
     const message = (err as Error).message ?? "bilinmeyen hata";
-    console.error("hatirlatma dongusu", message);
+    void logEvent({ code: "cron.failed", source: "zamanlayici", message });
     await recordHeartbeat(false, {}, message);
     return json({ ok: false, error: "cycle_failed" }, 500);
   }

@@ -6,8 +6,12 @@ import { bookingLink } from "./booking-link";
 import { maskPhone } from "./phone";
 import { classifyFetchError } from "./reminder-retry";
 import { sendSms } from "./sms";
-import { smsBackoffMin, smsReminderText } from "./sms-text";
-import { addDays, formatDayLong, formatTime, localDay, todayIn } from "./time";
+import { relativeDayText, smsBackoffMin, smsReminderText } from "./sms-text";
+import { addDays, formatDayLong, formatTime, localDay, todayIn, zonedToUtc } from "./time";
+
+/** "26 Kasım" (gun adi olmadan; SMS'i kisa tutmak icin) */
+const formatDayShort = (day: string, tz: string) =>
+  new Intl.DateTimeFormat("tr-TR", { timeZone: tz, day: "numeric", month: "long" }).format(zonedToUtc(day, 12 * 60, tz));
 
 /**
  * Otomatik SMS hatirlatma dongusu (zamanlayici her 5 dakikada cagirir).
@@ -24,9 +28,11 @@ export function reminderSmsFor(p: { appointmentId: string; customerName: string;
   const tz = p.timezone;
   const day = localDay(p.startsAt, tz);
   const today = todayIn(tz);
-  const dayText = day === today ? "bugün" : day === addDays(today, 1) ? "yarın" : formatDayLong(day, tz);
+  const tomorrow = addDays(today, 1);
+  const dayText = relativeDayText({ day, today, tomorrow, long: formatDayLong(day, tz) });
+  const dayShort = relativeDayText({ day, today, tomorrow, long: formatDayShort(day, tz) });
   return smsReminderText({
-    name: p.customerName, salon: p.salonName, dayText, time: formatTime(p.startsAt, tz), link: bookingLink(p.appointmentId),
+    name: p.customerName, salon: p.salonName, dayText, dayShort, time: formatTime(p.startsAt, tz), link: bookingLink(p.appointmentId),
   });
 }
 

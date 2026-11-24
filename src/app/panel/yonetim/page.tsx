@@ -1,6 +1,7 @@
 import { and, asc, count, eq, gt, gte, sql } from "drizzle-orm";
 import { smsConfigured } from "@/lib/sms";
-import { reminderSmsFor } from "@/lib/sms-reminders";
+import { bookingLink } from "@/lib/booking-link";
+import { SmsTiming } from "@/components/sms-timing";
 import {
   BellRing, Bot, CalendarOff, ChevronDown, CircleCheck, ExternalLink, Globe, KeyRound, Plus, Scissors, Store, Trash2, TriangleAlert, UserCog, Users,
 } from "lucide-react";
@@ -53,16 +54,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const bookingUrl = `${env().APP_ORIGIN}/s/${data.tenant.slug}`;
   const aiCalls = voiceRemindersEnabled();
   const smsReady = smsConfigured();
-  let smsPreview: string | null = null;
+  // SMS onizlemesi icin gercek uzunlukta ornek baglanti (gercek bir randevuya ait degil)
+  let sampleLink = `${env().APP_ORIGIN}/r/${"x".repeat(38)}`;
   try {
-    // Ornek: yarin 14:30 (gercek bir randevu degil; baglanti bicimini gostermek icin)
-    const sampleDay = addDays(todayIn(data.tenant.timezone), 1);
-    smsPreview = reminderSmsFor({
-      appointmentId: "00000000-0000-4000-8000-000000000000", customerName: "Ahmet Yılmaz", salonName: data.tenant.name,
-      startsAt: zonedToUtc(sampleDay, 14 * 60 + 30, data.tenant.timezone), timezone: data.tenant.timezone,
-    });
+    sampleLink = bookingLink("00000000-0000-4000-8000-000000000000");
   } catch {
-    smsPreview = null; // LINK_SECRET / APP_ENCRYPTION_KEY yoksa onizleme gosterilmez
+    // LINK_SECRET / APP_ENCRYPTION_KEY yoksa ayni uzunlukta yer tutucu kullanilir
   }
   const tz = data.tenant.timezone;
   const today = todayIn(tz);
@@ -371,25 +368,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
               <span className="min-w-0 flex-1 text-sm font-medium">Otomatik SMS hatırlatmasını aç</span>
               <span className="tabular shrink-0 text-xs text-fg-3">Bu ay {data.smsThisMonth} / {data.tenant.smsMonthlyLimit} SMS</span>
             </label>
-            <div>
-              <label className="label" htmlFor="hoursBefore">Ne zaman gönderilsin</label>
-              <select className="input" id="hoursBefore" name="hoursBefore" defaultValue={data.tenant.reminderHoursBefore}>
-                {[2, 3, 4, 6, 12, 24, 48].map((h) => <option key={h} value={h}>Randevudan {h} saat önce</option>)}
-              </select>
-            </div>
-            <div>
-              <span className="label">Gönderilebilecek saatler</span>
-              <div className="grid grid-cols-2 gap-2">
-                <input className="input tabular" type="time" name="windowStart" defaultValue={minutesToHHMM(data.tenant.reminderWindowStartMin)} aria-label="Başlangıç" />
-                <input className="input tabular" type="time" name="windowEnd" defaultValue={minutesToHHMM(Math.min(data.tenant.reminderWindowEndMin, 1439))} aria-label="Bitiş" />
-              </div>
-            </div>
-            {smsPreview && (
-              <div className="sm:col-span-2 rounded-xl bg-surface-2 p-3.5">
-                <p className="text-xs font-medium text-fg-3">Örnek mesaj ({smsPreview.length} karakter, tek SMS)</p>
-                <p className="mt-1 text-[13px] break-words text-fg-2">{smsPreview}</p>
-              </div>
-            )}
+            <SmsTiming
+              initialHours={data.tenant.reminderHoursBefore}
+              windowStart={minutesToHHMM(data.tenant.reminderWindowStartMin)}
+              windowEnd={minutesToHHMM(Math.min(data.tenant.reminderWindowEndMin, 1439))}
+              salonName={data.tenant.name}
+              timezone={data.tenant.timezone}
+              sampleLink={sampleLink}
+            />
             <p className="hint sm:col-span-2 -mt-1">
               SMS yalnızca randevu hatırlatma süresinden önce alındıysa gönderilir. WhatsApp'tan kendiniz hatırlattığınız ya da müşterinin
               zaten onayladığı randevuya SMS gitmez. Aylık sınıra ulaşılınca o ay SMS gönderilmez.

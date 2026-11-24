@@ -6,7 +6,7 @@ import { config } from "dotenv";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signBookingToken, verifyBookingToken, SIGNED_TOKEN_RE } from "../src/lib/booking-link-core";
-import { SMS_SINGLE_LIMIT, classifyNetgsmCode, smsReminderText, toNetgsmNumber } from "../src/lib/sms-text";
+import { SMS_SINGLE_LIMIT, classifyNetgsmCode, relativeDayText, smsReminderText, toNetgsmNumber } from "../src/lib/sms-text";
 
 config({ path: ".env.local", quiet: true });
 const app = postgres(process.env.DATABASE_URL!, { max: 2, onnotice: () => {} });
@@ -153,6 +153,25 @@ describe("SMS metni ve Netgsm (saf)", () => {
     const long = smsReminderText({ name: "Ahmet", salon: "Çok Uzun İsimli Erkek Kuaförü ve Güzellik Salonu", dayText: "25 Kasım Çarşamba", time: "09:00", link });
     expect(long.length).toBeLessThanOrEqual(SMS_SINGLE_LIMIT);
     expect(long).toContain(link);
+  });
+
+  it("sigmazsa once tarihi kisaltir, salon adini kelime ortasindan kesmez; hic sigmazsa tam ad ile 2 SMS", () => {
+    const shorter = smsReminderText({ name: "Ali", salon: "Usta Kuaför", dayText: "26 Kasım Perşembe", dayShort: "26 Kasım", time: "15:00",
+      link: "https://randevu.ornek.com/r/" + "x".repeat(70) });
+    expect(shorter).toContain("26 Kasım 15:00 Usta Kuaför");
+    const longLink = "https://cut-increased-entries-montgomery.trycloudflare.com/r/" + "x".repeat(38);
+    const twoSms = smsReminderText({ name: "Ahmet", salon: "Demo Kuafor", dayText: "bugün", time: "17:00", link: longLink });
+    expect(twoSms).toContain("Demo"); // kelime sinirinda kisaltir ya da tam birakir
+    expect(twoSms).not.toMatch(/Demo Ku[a-z]? randevunuz/); // "Demo Kua" gibi yarim kelime yok
+  });
+
+  it("gun metni gonderim gunune gore: bugun / yarin / tarih", () => {
+    const base = { today: "2030-03-10", tomorrow: "2030-03-11", long: "12 Mart Salı" };
+    expect(relativeDayText({ ...base, day: "2030-03-10" })).toBe("bugün"); // or. 2 saat once gonderim
+    expect(relativeDayText({ ...base, day: "2030-03-11" })).toBe("yarın"); // or. 24 saat once
+    expect(relativeDayText({ ...base, day: "2030-03-12" })).toBe("12 Mart Salı"); // or. 48 saat once
+    const text = smsReminderText({ name: "Ali", salon: "Usta", dayText: "bugün", time: "14:30", link });
+    expect(text.startsWith("Ali, bugün 14:30 Usta randevunuz var.")).toBe(true);
   });
 
   it("sadece Turkiye cep numaralarini Netgsm bicimine cevirir", () => {

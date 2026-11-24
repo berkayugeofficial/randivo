@@ -5,6 +5,25 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ipFromHeaders } from "../src/lib/client-ip";
 import { isAllowedPushEndpoint } from "../src/lib/push-endpoint";
+import { MAX_VOICE_DAYS, voiceDayError, voiceSearchDays } from "../src/lib/voice-rules";
+
+describe("telefon asistani tarih siniri", () => {
+  const today = "2030-03-10"; // Pazar
+
+  it("bugunden 1 hafta sonrasina kadar randevu verir, otesini ve gecmisi reddeder", () => {
+    expect(MAX_VOICE_DAYS).toBe(7);
+    expect(voiceDayError("2030-03-10", today)).toBeNull();
+    expect(voiceDayError("2030-03-17", today)).toBeNull(); // gelecek pazar dahil
+    expect(voiceDayError("2030-03-18", today)).toMatch(/1 hafta/);
+    expect(voiceDayError("2030-05-01", today)).toMatch(/1 hafta/);
+    expect(voiceDayError("2030-03-09", today)).toMatch(/Gecmis/);
+  });
+
+  it("dolu gun icin alternatif ararken sinirin disina cikmaz", () => {
+    expect(voiceSearchDays("2030-03-15", today)).toEqual(["2030-03-15", "2030-03-16", "2030-03-17"]);
+    expect(voiceSearchDays("2030-03-10", today)).toHaveLength(8);
+  });
+});
 
 describe("istemci IP'si (rate limit atlatmaya karsi)", () => {
   const h = (o: Record<string, string>) => new Headers(o);

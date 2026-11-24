@@ -5,6 +5,7 @@ import { withTenant } from "@/db/client";
 import { appointments, customers, services, staff, workingHours } from "@/db/schema";
 import { BookingError, createAppointment, findSlots, getTenantSettings, setAppointmentStatus, upcomingForPhone } from "./booking";
 import { normalizePhone } from "./phone";
+import { voiceDayError, voiceLastDay, voiceSearchDays } from "./voice-rules";
 import { limit } from "./rate-limit";
 import { addDays, formatDayLong, formatTime, hhmmToMinutes, isValidDay, localDay, minutesToHHMM, todayIn, zonedToUtc } from "./time";
 
@@ -13,8 +14,6 @@ import { addDays, formatDayLong, formatTime, hhmmToMinutes, isValidDay, localDay
  * Guvenlik: her arac kiraci baglaminda calisir; iptal/listeleme sadece arayan numaraya ait randevularda yapilir.
  */
 export type VoiceCtx = { tenantId: string; callerPhone: string | null };
-/** Telefonla en fazla kac gun ileriye randevu verilir */
-const MAX_VOICE_DAYS = 60;
 
 const fold = (s: string) =>
   s.toLocaleLowerCase("tr").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ı/g, "i").replace(/\s+/g, " ").trim();
@@ -111,6 +110,7 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         return [
           `Salon: ${c.tenant.name}.`,
           `Bugun ${today} (${formatDayLong(today, tz)}), saat ${formatTime(new Date(), tz)}.`,
+          `Telefonla en fazla 1 hafta sonrasina randevu verilir: son gun ${voiceLastDay(today)} (${formatDayLong(voiceLastDay(today), tz)}).`,
           `Hizmetler: ${c.services.map((s) => `${s.name} (${s.durationMin} dk, ${s.priceCents / 100} TL)`).join("; ") || "tanimli degil"}.`,
           `Berberler: ${c.staff.map((s) => s.name).join(", ")}.`,
           `Calisma saatleri: ${open.join("; ")}.`,
@@ -125,8 +125,9 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         const tz = c.tenant.timezone;
         const day = parseDay(args.date!, tz);
         if (!day) return "HATA: tarih YYYY-AA-GG biciminde olmali (or. 2026-11-25).";
-        if (day < todayIn(tz)) return "Gecmis bir tarihe randevu verilemez.";
-        if (day > addDays(todayIn(tz), MAX_VOICE_DAYS)) return `En fazla ${MAX_VOICE_DAYS} gun sonrasi icin randevu alinabilir.`;
+        const today = todayIn(tz);
+        const dayErr = voiceDayError(day, today);
+        if (dayErr) return dayErr;
         const svc = resolveByName(c.services, args.service);
         if (!svc || Array.isArray(svc)) return pickMsg("hizmet", Array.isArray(svc) && svc.length ? svc : c.services);
         let staffId: string | undefined;
@@ -135,17 +136,16 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
           if (!st || Array.isArray(st)) return pickMsg("berber", Array.isArray(st) && st.length ? st : c.staff);
           staffId = st.id;
         }
-        // Istenen gun dolu ise sonraki 7 gunde ilk musait gunu oner
-        for (let i = 0; i < 7; i++) {
-          const d = addDays(day, i);
+        // Istenen gun dolu ise en yakin musait gunu oner (telefonla verilebilecek son gune kadar)
+        for (const d of voiceSearchDays(day, today)) {
           const slots = await withTenant(ctx.tenantId, (tx) => findSlots(tx, ctx.tenantId, { day: d, serviceId: svc.id, staffId }));
           const times = [...new Set(slots.filter((s) => localDay(s.startsAt, tz) === d).map((s) => formatTime(s.startsAt, tz)))];
           if (times.length) {
-            const head = i === 0 ? `${d} (${formatDayLong(d, tz)})` : `Istenen gun (${day}) dolu. En yakin musait gun ${d} (${formatDayLong(d, tz)})`;
+            const head = d === day ? `${d} (${formatDayLong(d, tz)})` : `Istenen gun (${day}) dolu. En yakin musait gun ${d} (${formatDayLong(d, tz)})`;
             return `${head} icin ${svc.name} (${svc.durationMin} dk) baslayabilecek bos saatler: ${summarizeTimes(times, c.tenant.slotStepMin)}.`;
           }
         }
-        return `${day} ve sonraki 7 gun icin ${svc.name} bos saat yok.`;
+        return `${day} ile ${voiceLastDay(today)} arasinda ${svc.name} icin bos saat yok. Telefonla en fazla 1 hafta sonrasina randevu verilebilir; musteriyi daha sonra tekrar aramaya yonlendirin.`;
       }
 
       case "book_appointment": {
@@ -154,8 +154,8 @@ export async function runTool(ctx: VoiceCtx, name: ToolName, rawArgs: unknown): 
         const day = parseDay(args.date!, tz);
         const min = hhmmToMinutes(args.time!.padStart(5, "0"));
         if (!day || min === null) return "HATA: tarih YYYY-AA-GG, saat SS:DD biciminde olmali.";
-        if (day < todayIn(tz)) return "Gecmis bir tarihe randevu verilemez.";
-        if (day > addDays(todayIn(tz), MAX_VOICE_DAYS)) return `En fazla ${MAX_VOICE_DAYS} gun sonrasi icin randevu alinabilir.`;
+        const dayErr = voiceDayError(day, todayIn(tz));
+        if (dayErr) return dayErr;
         const svc = resolveByName(c.services, args.service);
         if (!svc || Array.isArray(svc)) return pickMsg("hizmet", Array.isArray(svc) && svc.length ? svc : c.services);
         let staffId: string | undefined;

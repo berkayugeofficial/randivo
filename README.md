@@ -79,7 +79,7 @@ Demo verisi (son 30 günün örnek randevuları, sadece yerel): `npm run db:seed
 | Denetim | Değiştirilemez `audit_logs` (uygulama rolü sadece ekleyip okuyabilir); loglarda telefon numaraları maskelenir. |
 | IP sahteciliği | Rate limit için `X-Forwarded-For`'un istemcinin yazabildiği ilk değerine güvenilmez; `CLIENT_IP_HEADER`, `x-real-ip` ya da son proxy'nin eklediği değer kullanılır. |
 | SSRF | Push abonelik adresi sadece bilinen tarayıcı push servisleri olabilir (FCM, Mozilla, Apple, WNS); bildirim tıklaması yalnızca kendi sitemize yönlenir. |
-| İş kuralları | "Tamamlandı/Gelmedi" sunucuda da saat kuralına bağlı; müşteri bir randevunun saatini günde en fazla 3 kez değiştirebilir; telefon asistanı geçmiş/60 günden ileri tarihe randevu vermez, geçmiş randevuyu onaylayıp iptal edemez. |
+| İş kuralları | "Tamamlandı/Gelmedi" sunucuda da saat kuralına bağlı; müşteri bir randevunun saatini günde en fazla 3 kez değiştirebilir; telefon asistanı geçmiş tarihe ve 1 haftadan (bugün + 7 gün) ileriye randevu vermez, geçmiş randevuyu onaylayıp iptal edemez. |
 | Diğer | HSTS (üretim), `nosniff`, sıkı `Permissions-Policy`, `poweredByHeader` kapalı, hata mesajlarında iç detay yok, sağlık ucunda iş verisi yok. Tünel (geliştirme) izinleri üretimde kapalı. |
 
 ### Üretime çıkmadan önce

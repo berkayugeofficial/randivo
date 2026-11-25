@@ -6,6 +6,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.APP_ORIGIN ?? "http://localhost:3000"),
   title: { default: "Randivo", template: "%s · Randivo" },
   description: "Berber salonları için randevu yönetimi ve sesli asistan",
   applicationName: "Randivo",

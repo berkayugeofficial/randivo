@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Archivo } from "next/font/google";
 import { ArrowRight, ArrowUpRight, Plus } from "lucide-react";
 import { INVITE_EXTERNAL, INVITE_HREF } from "@/lib/site";
+import { CloseOnClick } from "./close-on-click";
 
 import stripChairs from "@/assets/landing/strip-chairs.jpg";
 import stripCounter from "@/assets/landing/strip-counter.jpg";
@@ -106,7 +107,22 @@ function Nav() {
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
           <Link href="/giris" className="rounded-full px-3 py-2 text-[14px] font-medium text-white/85 transition hover:text-white">Giriş yap</Link>
-          <InviteButton className="!h-10 !px-4 !text-[14px]" />
+          <InviteButton className="!hidden !h-10 !px-4 !text-[14px] sm:!inline-flex" />
+          {/* Telefonda bolum menusu (JS'siz) */}
+          <details className="group relative md:hidden">
+            <summary aria-label="Menü" className="flex size-10 cursor-pointer list-none items-center justify-center rounded-full border border-white/20 [&::-webkit-details-marker]:hidden">
+              <span aria-hidden className="flex w-4 flex-col gap-[5px]">
+                <span className="h-[1.5px] bg-white transition group-open:translate-y-[3.25px] group-open:rotate-45" />
+                <span className="h-[1.5px] bg-white transition group-open:-translate-y-[3.25px] group-open:-rotate-45" />
+              </span>
+            </summary>
+            <CloseOnClick className="absolute right-0 top-12 w-56 overflow-hidden rounded-2xl border border-white/10 bg-[#141414] p-2 text-[15px] shadow-2xl">
+              <a href="#ozellikler" className="block rounded-xl px-4 py-3 hover:bg-white/5">Özellikler</a>
+              <a href="#nasil" className="block rounded-xl px-4 py-3 hover:bg-white/5">Nasıl çalışır</a>
+              <a href="#sorular" className="block rounded-xl px-4 py-3 hover:bg-white/5">Sorular</a>
+              <Link href={INVITE_HREF} className="mt-1 block rounded-xl px-4 py-3 font-semibold text-black" style={{ background: LIME }}>Davet iste</Link>
+            </CloseOnClick>
+          </details>
         </div>
       </div>
     </header>

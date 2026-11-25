@@ -1,15 +1,16 @@
 import Link from "next/link";
 import clsx from "clsx";
-import { and, asc, eq, gte, lt } from "drizzle-orm";
-import { BellRing, CalendarX2, CheckCheck, MessageSquareText, MessageCircle } from "lucide-react";
+import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { BellRing, CalendarX2, CheckCheck, MessageSquareText, MessageCircle, Star } from "lucide-react";
 import { withTenant } from "@/db/client";
-import { appointments, customers, services, staff } from "@/db/schema";
+import { appointments, customers, services, staff, tenants } from "@/db/schema";
 import { requireUser } from "@/lib/auth";
 import { bookingLink } from "@/lib/booking-link";
 import { addDays, formatDayLong, formatTime, isValidDay, todayIn, zonedToUtc } from "@/lib/time";
-import { reminderMessage, waLink } from "@/lib/whatsapp";
+import { reminderMessage, reviewMessage, waLink } from "@/lib/whatsapp";
 import { Badge, EmptyState, PageHeader } from "@/components/ui";
 import { WaReminderButton } from "@/components/wa-reminder-button";
+import { ReviewRequestButton } from "@/components/review-request-button";
 
 export const metadata = { title: "Hatırlatmalar" };
 
@@ -45,6 +46,30 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
       ))
       .orderBy(asc(appointments.startsAt)),
   );
+
+  // Google yorum istegi: son 2 gunde tamamlanan randevular (hatirlatma istemeyen musteriler haric)
+  const review = await withTenant(user.tenantId, async (tx) => {
+    const [t] = await tx.select({ url: tenants.googleReviewUrl }).from(tenants).where(eq(tenants.id, user.tenantId));
+    const done = t?.url
+      ? await tx
+          .select({
+            id: appointments.id, startsAt: appointments.startsAt, customerName: customers.name, customerPhone: customers.phone,
+            serviceName: services.name, requestedAt: appointments.reviewRequestedAt,
+          })
+          .from(appointments)
+          .innerJoin(customers, eq(customers.id, appointments.customerId))
+          .innerJoin(services, eq(services.id, appointments.serviceId))
+          .where(and(
+            eq(appointments.status, "completed"),
+            eq(customers.reminderOptOut, false),
+            gte(appointments.startsAt, zonedToUtc(addDays(today, -1), 0, tz)),
+            lt(appointments.startsAt, zonedToUtc(addDays(today, 1), 0, tz)),
+          ))
+          .orderBy(desc(appointments.startsAt))
+          .limit(40)
+      : [];
+    return { url: t?.url ?? null, rows: done };
+  });
 
   const upcoming = rows.filter((r) => r.startsAt > now);
   const done = upcoming.filter((r) => r.waRemindedAt || r.smsStatus === "sent" || r.confirmedAt).length;
@@ -109,6 +134,48 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      {/* ---- Google yorum istegi ---- */}
+      <section className="card mt-5 overflow-hidden">
+        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
+          <div>
+            <h2 className="text-[15px] font-semibold">Google yorumu isteyin</h2>
+            <p className="text-[13px] text-fg-3">Dün ve bugün tamamlanan randevular</p>
+          </div>
+          {review.rows.length > 0 && (
+            <span className="tabular text-xs font-medium text-fg-3">{review.rows.filter((r) => r.requestedAt).length} / {review.rows.length} istendi</span>
+          )}
+        </header>
+        {!review.url ? (
+          <div className="flex items-start gap-3 px-4 py-4 text-sm text-fg-2 sm:px-5">
+            <Star className="mt-0.5 size-4 shrink-0 text-fg-3" />
+            <p>
+              Google İşletme Profilinizin yorum bağlantısını{" "}
+              {user.role === "owner" ? <Link href="/panel/yonetim#salon" className="font-medium text-brand hover:underline">Yönetim → Salon bilgileri</Link> : "salon sahibi Yönetim → Salon bilgileri"}{" "}
+              bölümüne ekleyin; memnun müşterilerinizden tek dokunuşla yorum isteyebilirsiniz.
+            </p>
+          </div>
+        ) : review.rows.length === 0 ? (
+          <EmptyState icon={Star} title="Henüz tamamlanan randevu yok" description="Randevuyu takvimden &quot;Tamamlandı&quot; olarak işaretleyince burada görünür." />
+        ) : (
+          <ul className="divide-y divide-line">
+            {review.rows.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                <p className="tabular w-12 shrink-0 text-[15px] font-semibold">{formatTime(r.startsAt, tz)}</p>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{r.customerName}</p>
+                  <p className="truncate text-[13px] text-fg-3">{r.serviceName}{r.startsAt < zonedToUtc(today, 0, tz) ? " · dün" : ""}</p>
+                </div>
+                <ReviewRequestButton
+                  id={r.id}
+                  href={waLink(r.customerPhone, reviewMessage({ name: r.customerName, salon: user.tenantName, link: review.url! }))}
+                  sent={!!r.requestedAt}
+                />
+              </li>
+            ))}
           </ul>
         )}
       </section>

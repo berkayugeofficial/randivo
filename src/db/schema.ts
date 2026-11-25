@@ -33,6 +33,8 @@ export const tenants = pgTable("tenants", {
   smsMonthlyLimit: integer("sms_monthly_limit").notNull().default(300),
   address: text("address"),
   mapsUrl: text("maps_url"),
+  /** Google yorum baglantisi (0016) */
+  googleReviewUrl: text("google_review_url"),
   /** pending: yonetici onayi bekliyor, suspended: askida. Sadece platform fonksiyonlari degistirir. */
   status: text("status").$type<TenantStatus>().notNull().default("active"),
   statusChangedAt: ts("status_changed_at"),
@@ -141,6 +143,8 @@ export const appointments = pgTable("appointments", {
   smsLastAt: ts("sms_last_at"),
   smsNextAt: ts("sms_next_at"),
   waRemindedAt: ts("wa_reminded_at"),
+  /** Google yorum istegi WhatsApp ile acildi (0016) */
+  reviewRequestedAt: ts("review_requested_at"),
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });

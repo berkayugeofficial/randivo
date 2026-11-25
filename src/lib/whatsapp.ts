@@ -20,3 +20,9 @@ export function reminderMessage(p: { name: string; salon: string; dayLong: strin
 export function greetingMessage(p: { name: string; salon: string }) {
   return `Merhaba ${firstName(p.name)}, ${p.salon} olarak yazıyoruz. `;
 }
+
+/** Tamamlanan randevudan sonra Google yorum istegi (berberin kendi WhatsApp'indan gider) */
+export function reviewMessage(p: { name: string; salon: string; link: string }) {
+  return `Merhaba ${firstName(p.name)}, ${p.salon} olarak bizi tercih ettiğiniz için teşekkür ederiz! ` +
+    `Memnun kaldıysanız Google'da birkaç kelimelik bir yorum bize çok yardımcı olur: ${p.link}`;
+}

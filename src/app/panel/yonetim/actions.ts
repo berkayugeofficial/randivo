@@ -39,6 +39,13 @@ export const updateSalonAction = action(
         .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Bağlantı https:// ile başlamalı")
         .optional()
         .transform((v) => v || null),
+      googleReviewUrl: z
+        .string()
+        .trim()
+        .max(500, "Bağlantı çok uzun")
+        .refine((v) => v === "" || /^https:\/\/\S+$/.test(v), "Bağlantı https:// ile başlamalı")
+        .optional()
+        .transform((v) => v || null),
     }),
   },
   async (user, d) => {
@@ -50,7 +57,7 @@ export const updateSalonAction = action(
     try {
       await withTenant(user.tenantId, async (tx) => {
         await tx.update(tenants)
-          .set({ name: d.name, phoneNumber: phone, slotStepMin: d.slotStepMin, address: d.address, mapsUrl: d.mapsUrl })
+          .set({ name: d.name, phoneNumber: phone, slotStepMin: d.slotStepMin, address: d.address, mapsUrl: d.mapsUrl, googleReviewUrl: d.googleReviewUrl })
           .where(eq(tenants.id, user.tenantId));
         await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "tenant.update", entity: "tenant", entityId: user.tenantId });
       });

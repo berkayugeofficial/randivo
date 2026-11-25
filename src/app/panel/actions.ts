@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { withTenant } from "@/db/client";
 import { appointments } from "@/db/schema";
 import { audit } from "@/lib/audit";
@@ -133,6 +133,19 @@ export async function markWhatsAppSentAction(id: string) {
   await withTenant(user.tenantId, async (tx) => {
     await tx.update(appointments).set({ waRemindedAt: new Date() }).where(eq(appointments.id, id));
     await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "reminder.whatsapp", entity: "appointment", entityId: id });
+  });
+  revalidatePath("/panel/hatirlatmalar");
+  return { ok: true as const };
+}
+
+/** Google yorum istegi WhatsApp'ta acildi: randevuyu "yorum istendi" olarak isaretle */
+export async function markReviewRequestedAction(id: string) {
+  const user = await requireActiveUser();
+  if (!z.string().uuid().safeParse(id).success) return { ok: false as const };
+  if (!(await limit("mutationPerUser", user.userId))) return { ok: false as const };
+  await withTenant(user.tenantId, async (tx) => {
+    await tx.update(appointments).set({ reviewRequestedAt: new Date() }).where(and(eq(appointments.id, id), eq(appointments.status, "completed")));
+    await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "review.whatsapp", entity: "appointment", entityId: id });
   });
   revalidatePath("/panel/hatirlatmalar");
   return { ok: true as const };

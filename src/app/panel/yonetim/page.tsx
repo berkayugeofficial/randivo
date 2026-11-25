@@ -133,6 +133,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                 placeholder="https://maps.app.goo.gl/…" />
               <p className="hint">Google Haritalar&apos;da salonunuzu açıp &quot;Paylaş&quot; ile aldığınız bağlantı. Boş bırakırsanız adresten bulunur.</p>
             </div>
+            <div className="sm:col-span-2">
+              <label className="label" htmlFor="googleReviewUrl">Google yorum bağlantısı <span className="font-normal text-fg-3">(isteğe bağlı)</span></label>
+              <input className="input" id="googleReviewUrl" name="googleReviewUrl" type="url" inputMode="url" maxLength={500} defaultValue={data.tenant.googleReviewUrl ?? ""}
+                placeholder="https://g.page/r/…/review" />
+              <p className="hint">Google İşletme Profilinizde &quot;Yorum iste&quot; ya da &quot;Daha fazla yorum alın&quot; ile verilen bağlantı. Girilirse Hatırlatmalar sayfasında müşteriden yorum isteyebilirsiniz.</p>
+            </div>
             <div className="sm:col-span-2"><SubmitButton>Kaydet</SubmitButton></div>
           </ActionForm>
         </Section>

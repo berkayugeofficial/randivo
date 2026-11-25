@@ -80,3 +80,16 @@ describe("computeSlots", () => {
 });
 
 void addDays;
+
+describe("Google yorum istegi mesaji", async () => {
+  const { reviewMessage, waLink } = await import("@/lib/whatsapp");
+  it("ilk isim, salon ve baglantiyi icerir; WhatsApp linkine dogru kodlanir", () => {
+    const text = reviewMessage({ name: "Mehmet Kaya", salon: "Özar Kuaför", link: "https://g.page/r/abc/review" });
+    expect(text).toContain("Merhaba Mehmet,");
+    expect(text).toContain("Özar Kuaför");
+    expect(text.endsWith("https://g.page/r/abc/review")).toBe(true);
+    const href = waLink("+905321234567", text);
+    expect(href.startsWith("https://wa.me/905321234567?text=")).toBe(true);
+    expect(decodeURIComponent(href.split("text=")[1]!)).toBe(text);
+  });
+});

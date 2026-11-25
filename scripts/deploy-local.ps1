@@ -18,7 +18,7 @@ Stop-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
 # Calistirici, uygulama ve zamanlayici: komut satirinda hedef klasor ya da (eski surum icin) 3200 portu / zamanlayici betigi gecer
 Get-CimInstance Win32_Process |
   Where-Object {
-    $_.ProcessId -ne $PID -and $_.Name -in @("node.exe", "cmd.exe", "powershell.exe") -and $_.CommandLine -and
+    $_.ProcessId -ne $PID -and $_.Name -in @("node.exe", "cmd.exe", "powershell.exe", "cloudflared.exe") -and $_.CommandLine -and
     ($_.CommandLine -like "*$Target*" -or $_.CommandLine -like "*next start -p 3200*" -or $_.CommandLine -like "*scripts\reminder-worker.ts*")
   } |
   ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

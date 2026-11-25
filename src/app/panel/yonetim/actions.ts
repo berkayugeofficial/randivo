@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, eq, gt, lt } from "drizzle-orm";
 import { z } from "zod";
 import { withTenant } from "@/db/client";
-import { appointments, blockedPhones, customers, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { appointments, blockedPhones, customers, services, staff, staffServiceShares, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { action, done, fail, zName, zOptText, zPassword, zUuid } from "@/lib/action";
 import { audit } from "@/lib/audit";
 import { hashPassword, sha256 } from "@/lib/auth";
@@ -134,23 +134,37 @@ export const toggleStaffAction = action(
   },
 );
 
+const zPct = z.string().trim().regex(/^(\d{1,3})?$/, "0 ile 100 arasında bir sayı girin").refine((v) => v === "" || Number(v) <= 100, "0 ile 100 arasında bir sayı girin");
+
+/**
+ * Berberin kazanc payi: varsayilan yuzde + istege bagli hizmete ozel yuzdeler (alan adi "s_<hizmetId>").
+ * Bos birakilan hizmet varsayilan payi kullanir.
+ */
 export const saveCommissionAction = action(
-  {
-    owner: true,
-    schema: z.object({
-      id: zUuid,
-      pct: z.string().trim().regex(/^(\d{1,3})?$/, "0 ile 100 arasında bir sayı girin").refine((v) => v === "" || Number(v) <= 100, "0 ile 100 arasında bir sayı girin"),
-    }),
-  },
+  { owner: true, schema: z.object({ id: zUuid, pct: zPct }).catchall(z.string()) },
   async (user, d) => {
     const pct = d.pct === "" ? null : Number(d.pct);
+    const overrides: { serviceId: string; pct: number }[] = [];
+    for (const [k, v] of Object.entries(d)) {
+      if (!k.startsWith("s_")) continue;
+      const serviceId = k.slice(2);
+      if (!zUuid.safeParse(serviceId).success) continue;
+      const val = String(v).trim();
+      if (val === "") continue;
+      if (!/^\d{1,3}$/.test(val) || Number(val) > 100) return fail("Hizmet payları 0 ile 100 arasında olmalı");
+      overrides.push({ serviceId, pct: Number(val) });
+    }
     await withTenant(user.tenantId, async (tx) => {
       await tx.update(staff).set({ commissionPct: pct }).where(eq(staff.id, d.id));
-      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "staff.commission", entity: "staff", entityId: d.id, meta: { pct } });
+      await tx.delete(staffServiceShares).where(eq(staffServiceShares.staffId, d.id));
+      if (overrides.length) {
+        await tx.insert(staffServiceShares).values(overrides.map((o) => ({ tenantId: user.tenantId, staffId: d.id, serviceId: o.serviceId, pct: o.pct })));
+      }
+      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "staff.commission", entity: "staff", entityId: d.id, meta: { pct, overrides: overrides.length } });
     });
     revalidatePath(PATH);
     revalidatePath("/panel/kazanc");
-    return done(pct === null ? "Prim kaldırıldı" : `Prim %${pct} olarak kaydedildi`);
+    return done(pct === null && !overrides.length ? "Kazanç payı kaldırıldı" : "Kazanç payı kaydedildi");
   },
 );
 

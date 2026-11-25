@@ -8,7 +8,7 @@ import {
 import { CopyButton } from "@/components/copy-button";
 import { schedulerHealth, type SchedulerHealth } from "@/lib/reminders";
 import { withTenant } from "@/db/client";
-import { appointments, blockedPhones, customers, services, staff, tenants, timeOff, users, workingHours } from "@/db/schema";
+import { appointments, blockedPhones, customers, services, staff, staffServiceShares, tenants, timeOff, users, workingHours } from "@/db/schema";
 import { requireOwner } from "@/lib/auth";
 import { env, voiceRemindersEnabled } from "@/lib/env";
 import { addDays, formatDayLong, localDay, minutesToHHMM, todayIn, zonedToUtc } from "@/lib/time";
@@ -49,6 +49,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     services: await tx.select().from(services).orderBy(asc(services.name)),
     staff: await tx.select().from(staff).orderBy(asc(staff.createdAt)),
     hours: await tx.select().from(workingHours),
+    shares: await tx.select().from(staffServiceShares),
     blocked: await tx
       .select({ phone: blockedPhones.phone, note: blockedPhones.note, createdAt: blockedPhones.createdAt, name: customers.name })
       .from(blockedPhones)
@@ -285,14 +286,37 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         })}
                         <div className="pt-2"><SubmitButton>Saatleri kaydet</SubmitButton></div>
                       </ActionForm>
-                      <ActionForm action={saveCommissionAction} className="mt-3 flex items-end gap-2 border-t border-line pt-3">
+                      <ActionForm action={saveCommissionAction} className="mt-3 border-t border-line pt-3">
                         <input type="hidden" name="id" value={s.id} />
-                        <div className="w-36">
-                          <label className="label" htmlFor={`pct-${s.id}`}>Prim (%)</label>
-                          <input className="input tabular h-10" id={`pct-${s.id}`} name="pct" inputMode="numeric" maxLength={3} defaultValue={s.commissionPct ?? ""} placeholder="Yok" />
+                        <p className="text-sm font-medium">Kazanç payı</p>
+                        <p className="hint mt-0.5 mb-3">Berberin tamamlanan randevulardan aldığı yüzde. Kazanç raporunda berber payı ve salona kalan ayrı hesaplanır.</p>
+                        <div className="flex items-end gap-2">
+                          <div className="w-36">
+                            <label className="label" htmlFor={`pct-${s.id}`}>Varsayılan (%)</label>
+                            <input className="input tabular h-10" id={`pct-${s.id}`} name="pct" inputMode="numeric" maxLength={3} defaultValue={s.commissionPct ?? ""} placeholder="Yok" />
+                          </div>
                         </div>
-                        <SubmitButton className="btn btn-secondary h-10">Kaydet</SubmitButton>
-                        <p className="hint mb-2.5 hidden sm:block">Kazanç raporunda aylık prim olarak hesaplanır.</p>
+                        {data.services.filter((sv) => sv.active).length > 0 && (
+                          <details className="mt-3 rounded-xl border border-line bg-surface">
+                            <summary className="cursor-pointer list-none px-3.5 py-2.5 text-[13px] font-medium text-fg-2 [&::-webkit-details-marker]:hidden">
+                              Hizmete göre farklı pay {(() => { const n = data.shares.filter((x) => x.staffId === s.id).length; return n ? <span className="text-fg-3">· {n} hizmet</span> : null; })()}
+                            </summary>
+                            <div className="space-y-2 border-t border-line px-3.5 py-3">
+                              {data.services.filter((sv) => sv.active).map((sv) => {
+                                const o = data.shares.find((x) => x.staffId === s.id && x.serviceId === sv.id);
+                                return (
+                                  <div key={sv.id} className="flex items-center gap-3">
+                                    <label className="min-w-0 flex-1 truncate text-sm" htmlFor={`s-${s.id}-${sv.id}`}>{sv.name}</label>
+                                    <input className="input tabular h-9 w-24" id={`s-${s.id}-${sv.id}`} name={`s_${sv.id}`} inputMode="numeric" maxLength={3}
+                                      defaultValue={o?.pct ?? ""} placeholder={s.commissionPct != null ? `%${s.commissionPct}` : "—"} />
+                                  </div>
+                                );
+                              })}
+                              <p className="hint">Boş bırakılan hizmette varsayılan pay geçerlidir.</p>
+                            </div>
+                          </details>
+                        )}
+                        <div className="mt-3"><SubmitButton className="btn btn-secondary h-10">Payı kaydet</SubmitButton></div>
                       </ActionForm>
                       <ActionForm action={toggleStaffAction} className="mt-3 border-t border-line pt-3">
                         <input type="hidden" name="id" value={s.id} />

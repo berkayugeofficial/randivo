@@ -178,3 +178,11 @@ export const blockedPhones = pgTable("blocked_phones", {
   createdBy: uuid("created_by"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/** Berberin bazi hizmetlerdeki farkli kazanc payi (0017); yoksa staff.commissionPct gecerli */
+export const staffServiceShares = pgTable("staff_service_shares", {
+  tenantId: uuid("tenant_id").notNull(),
+  staffId: uuid("staff_id").notNull(),
+  serviceId: uuid("service_id").notNull(),
+  pct: smallint("pct").notNull(),
+});

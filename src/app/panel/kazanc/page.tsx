@@ -65,22 +65,21 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
           lt(appointments.startsAt, typeof until === "string" ? zonedToUtc(until, 0, tz) : until),
         )))[0]?.s ?? 0;
 
-    // Ay basindan secilen gune kadar berber bazinda rapor (prim icin)
-    const monthStaff = await tx
-      .select({
-        name: staff.name,
-        pct: staff.commissionPct,
-        done: sql<number>`count(*) filter (where ${appointments.status} = 'completed')`.mapWith(Number),
-        revenue: sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'completed'), 0)`.mapWith(Number),
-        noShow: sql<number>`count(*) filter (where ${appointments.status} = 'no_show')`.mapWith(Number),
-      })
-      .from(staff)
-      .leftJoin(appointments, and(
-        eq(appointments.staffId, staff.id),
-        gte(appointments.startsAt, zonedToUtc(monthStart, 0, tz)),
-        lt(appointments.startsAt, zonedToUtc(addDays(day, 1), 0, tz)),
-      ))
-      .groupBy(staff.id, staff.name, staff.commissionPct);
+    // Ay basindan secilen gune kadar berber bazinda rapor. Berber payi her randevuda hizmete ozel pay,
+    // yoksa berberin varsayilan payi ile hesaplanir (staff_service_shares / staff.commission_pct).
+    const from = zonedToUtc(monthStart, 0, tz), until = zonedToUtc(addDays(day, 1), 0, tz);
+    const monthStaff = (await tx.execute<{ name: string; pct: number | null; done: number; revenue: number; no_show: number; share: number | null; mixed: boolean }>(sql`
+      select s.name, s.commission_pct as pct,
+        count(a.id) filter (where a.status = 'completed')::int as done,
+        coalesce(sum(a.price_cents) filter (where a.status = 'completed'), 0)::int as revenue,
+        count(a.id) filter (where a.status = 'no_show')::int as no_show,
+        sum(round(a.price_cents * coalesce(x.pct, s.commission_pct) / 100.0))
+          filter (where a.status = 'completed' and coalesce(x.pct, s.commission_pct) is not null)::int as share,
+        coalesce(bool_or(x.pct is not null), false) as mixed
+      from staff s
+      left join appointments a on a.staff_id = s.id and a.starts_at >= ${from.toISOString()}::timestamptz and a.starts_at < ${until.toISOString()}::timestamptz
+      left join staff_service_shares x on x.staff_id = s.id and x.service_id = a.service_id
+      group by s.id, s.name, s.commission_pct`)).map((m) => ({ name: m.name, pct: m.pct, done: m.done, revenue: m.revenue, noShow: m.no_show, share: m.share, mixed: m.mixed }));
 
     return {
       monthStaff: monthStaff.filter((m) => m.done > 0 || m.noShow > 0),
@@ -263,11 +262,15 @@ function Breakdown({ title, subtitle, rows, total }: { title: string; subtitle: 
   );
 }
 
-function StaffReport({ rows, period }: { rows: { name: string; pct: number | null; done: number; revenue: number; noShow: number }[]; period: string }) {
+function StaffReport({ rows, period }: { rows: { name: string; pct: number | null; done: number; revenue: number; noShow: number; share: number | null; mixed: boolean }[]; period: string }) {
   const sorted = [...rows].sort((a, b) => b.revenue - a.revenue);
-  const prim = (r: (typeof rows)[number]) => (r.pct ? Math.round((r.revenue * r.pct) / 100) : null);
-  const total = { done: 0, revenue: 0, noShow: 0, prim: 0 };
-  for (const r of sorted) { total.done += r.done; total.revenue += r.revenue; total.noShow += r.noShow; total.prim += prim(r) ?? 0; }
+  const total = { done: 0, revenue: 0, noShow: 0, share: 0, salon: 0 };
+  for (const r of sorted) {
+    total.done += r.done; total.revenue += r.revenue; total.noShow += r.noShow;
+    total.share += r.share ?? 0; total.salon += r.revenue - (r.share ?? 0);
+  }
+  const anyShare = sorted.some((r) => r.share !== null);
+  const rate = (r: (typeof rows)[number]) => (r.mixed ? "hizmete göre" : r.pct != null ? `%${r.pct}` : "");
   return (
     <section className="card mb-4 overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
@@ -275,7 +278,7 @@ function StaffReport({ rows, period }: { rows: { name: string; pct: number | nul
           <h2 className="text-[15px] font-semibold">Berber raporu</h2>
           <p className="mt-0.5 text-[13px] text-fg-3">{period} · tamamlanan randevular</p>
         </div>
-        <Link href="/panel/yonetim#berberler" className="text-[13px] font-medium text-brand hover:underline">Prim oranları</Link>
+        <Link href="/panel/yonetim#berberler" className="text-[13px] font-medium text-brand hover:underline">Kazanç payları</Link>
       </div>
       {sorted.length === 0 ? (
         <div className="m-4 flex items-center gap-3 rounded-xl bg-surface-2 px-4 py-5 text-sm text-fg-3 sm:m-5">
@@ -283,64 +286,71 @@ function StaffReport({ rows, period }: { rows: { name: string; pct: number | nul
         </div>
       ) : (
         <>
-        {/* Telefonda liste */}
-        <ul className="mt-3 divide-y divide-line border-t border-line sm:hidden">
-          {sorted.map((r) => (
-            <li key={r.name} className="px-4 py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="truncate font-medium">{r.name}</span>
-                <span className="tabular shrink-0 font-semibold">{tl(r.revenue)}</span>
-              </div>
-              <p className="tabular mt-0.5 text-[13px] text-fg-3">
-                {r.done} randevu · <span className={r.noShow ? "text-warn" : ""}>{r.noShow} gelmedi</span>
-                {prim(r) !== null && <> · prim <span className="font-medium text-fg-2">{tl(prim(r)!)}</span> (%{r.pct})</>}
-              </p>
-            </li>
-          ))}
-          {sorted.length > 1 && (
-            <li className="flex items-baseline justify-between bg-surface-2/60 px-4 py-3 font-semibold">
-              <span>Toplam</span>
-              <span className="tabular">{tl(total.revenue)}{total.prim ? <span className="ml-2 text-[13px] font-normal text-fg-3">prim {tl(total.prim)}</span> : null}</span>
-            </li>
-          )}
-        </ul>
-        <div className="mt-3 hidden overflow-x-auto sm:block">
-          <table className="w-full min-w-[480px] text-sm">
-            <thead>
-              <tr className="border-y border-line text-left text-xs text-fg-3">
-                <th className="px-4 py-2 font-medium sm:px-5">Berber</th>
-                <th className="px-3 py-2 text-right font-medium">Tamamlanan</th>
-                <th className="px-3 py-2 text-right font-medium">Gelir</th>
-                <th className="px-3 py-2 text-right font-medium">Gelmeyen</th>
-                <th className="px-4 py-2 text-right font-medium sm:px-5">Prim</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {sorted.map((r) => (
-                <tr key={r.name}>
-                  <td className="px-4 py-3 font-medium sm:px-5">{r.name}</td>
-                  <td className="tabular px-3 py-3 text-right">{r.done}</td>
-                  <td className="tabular px-3 py-3 text-right font-semibold">{tl(r.revenue)}</td>
-                  <td className={clsx("tabular px-3 py-3 text-right", r.noShow ? "text-warn" : "text-fg-3")}>{r.noShow}</td>
-                  <td className="tabular px-4 py-3 text-right sm:px-5">
-                    {prim(r) === null ? <span className="text-fg-3">—</span> : <>{tl(prim(r)!)} <span className="text-xs text-fg-3">%{r.pct}</span></>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+          {/* Telefonda liste */}
+          <ul className="mt-3 divide-y divide-line border-t border-line sm:hidden">
+            {sorted.map((r) => (
+              <li key={r.name} className="px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="truncate font-medium">{r.name}</span>
+                  <span className="tabular shrink-0 font-semibold">{tl(r.revenue)}</span>
+                </div>
+                <p className="tabular mt-0.5 text-[13px] text-fg-3">
+                  {r.done} randevu · <span className={r.noShow ? "text-warn" : ""}>{r.noShow} gelmedi</span>
+                </p>
+                {r.share !== null && (
+                  <p className="tabular mt-0.5 text-[13px] text-fg-3">
+                    Berber payı <span className="font-medium text-fg-2">{tl(r.share)}</span> ({rate(r)}) · salona {tl(r.revenue - r.share)}
+                  </p>
+                )}
+              </li>
+            ))}
             {sorted.length > 1 && (
-              <tfoot>
-                <tr className="border-t border-line-strong bg-surface-2/60 font-semibold">
-                  <td className="px-4 py-3 sm:px-5">Toplam</td>
-                  <td className="tabular px-3 py-3 text-right">{total.done}</td>
-                  <td className="tabular px-3 py-3 text-right">{tl(total.revenue)}</td>
-                  <td className="tabular px-3 py-3 text-right">{total.noShow}</td>
-                  <td className="tabular px-4 py-3 text-right sm:px-5">{total.prim ? tl(total.prim) : "—"}</td>
-                </tr>
-              </tfoot>
+              <li className="bg-surface-2/60 px-4 py-3">
+                <div className="flex items-baseline justify-between font-semibold"><span>Toplam</span><span className="tabular">{tl(total.revenue)}</span></div>
+                {anyShare && <p className="tabular mt-0.5 text-[13px] text-fg-3">Berberlere {tl(total.share)} · salona {tl(total.salon)}</p>}
+              </li>
             )}
-          </table>
-        </div>
+          </ul>
+          <div className="mt-3 hidden overflow-x-auto sm:block">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead>
+                <tr className="border-y border-line text-left text-xs text-fg-3">
+                  <th className="px-4 py-2 font-medium sm:px-5">Berber</th>
+                  <th className="px-3 py-2 text-right font-medium">Tamamlanan</th>
+                  <th className="px-3 py-2 text-right font-medium">Gelmeyen</th>
+                  <th className="px-3 py-2 text-right font-medium">Gelir</th>
+                  <th className="px-3 py-2 text-right font-medium">Berber payı</th>
+                  <th className="px-4 py-2 text-right font-medium sm:px-5">Salona kalan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {sorted.map((r) => (
+                  <tr key={r.name}>
+                    <td className="px-4 py-3 font-medium sm:px-5">{r.name}</td>
+                    <td className="tabular px-3 py-3 text-right">{r.done}</td>
+                    <td className={clsx("tabular px-3 py-3 text-right", r.noShow ? "text-warn" : "text-fg-3")}>{r.noShow}</td>
+                    <td className="tabular px-3 py-3 text-right font-semibold">{tl(r.revenue)}</td>
+                    <td className="tabular px-3 py-3 text-right">
+                      {r.share === null ? <span className="text-fg-3">—</span> : <>{tl(r.share)} <span className="text-xs text-fg-3">{rate(r)}</span></>}
+                    </td>
+                    <td className="tabular px-4 py-3 text-right sm:px-5">{r.share === null ? <span className="text-fg-3">—</span> : tl(r.revenue - r.share)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              {sorted.length > 1 && (
+                <tfoot>
+                  <tr className="border-t border-line-strong bg-surface-2/60 font-semibold">
+                    <td className="px-4 py-3 sm:px-5">Toplam</td>
+                    <td className="tabular px-3 py-3 text-right">{total.done}</td>
+                    <td className="tabular px-3 py-3 text-right">{total.noShow}</td>
+                    <td className="tabular px-3 py-3 text-right">{tl(total.revenue)}</td>
+                    <td className="tabular px-3 py-3 text-right">{anyShare ? tl(total.share) : "—"}</td>
+                    <td className="tabular px-4 py-3 text-right sm:px-5">{anyShare ? tl(total.salon) : "—"}</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          </div>
         </>
       )}
     </section>

@@ -127,6 +127,26 @@ export const toggleStaffAction = action(
   },
 );
 
+export const saveCommissionAction = action(
+  {
+    owner: true,
+    schema: z.object({
+      id: zUuid,
+      pct: z.string().trim().regex(/^(\d{1,3})?$/, "0 ile 100 arasında bir sayı girin").refine((v) => v === "" || Number(v) <= 100, "0 ile 100 arasında bir sayı girin"),
+    }),
+  },
+  async (user, d) => {
+    const pct = d.pct === "" ? null : Number(d.pct);
+    await withTenant(user.tenantId, async (tx) => {
+      await tx.update(staff).set({ commissionPct: pct }).where(eq(staff.id, d.id));
+      await audit(tx, { tenantId: user.tenantId, userId: user.userId, action: "staff.commission", entity: "staff", entityId: d.id, meta: { pct } });
+    });
+    revalidatePath(PATH);
+    revalidatePath("/panel/kazanc");
+    return done(pct === null ? "Prim kaldırıldı" : `Prim %${pct} olarak kaydedildi`);
+  },
+);
+
 const hhmm = z.string().refine((v) => hhmmToMinutes(v) !== null, "Geçersiz saat");
 export const saveHoursAction = action(
   {

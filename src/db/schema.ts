@@ -72,6 +72,8 @@ export const staff = pgTable("staff", {
   tenantId: uuid("tenant_id").notNull(),
   name: text("name").notNull(),
   active: boolean("active").notNull().default(true),
+  /** Prim yuzdesi (0-100); bos = prim yok (0015) */
+  commissionPct: smallint("commission_pct"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 

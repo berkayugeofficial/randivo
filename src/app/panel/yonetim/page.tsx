@@ -19,7 +19,7 @@ import { salonImages } from "@/lib/salon-images";
 import { SalonImagesEditor } from "./salon-images";
 import { Avatar, Badge, PageHeader, Section, tl } from "@/components/ui";
 import {
-  addBlockedPhoneAction, addServiceAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
+  addBlockedPhoneAction, addServiceAction, saveCommissionAction, addStaffAction, addTimeOffAction, addUserAction, deleteTimeOffAction, removeUserAction,
   removeBlockedPhoneAction, revokeVoiceKeyAction, rotateVoiceKeyAction, saveHoursAction, saveOnlineBookingAction, saveReminderSettingsAction, saveSmsSettingsAction, toggleStaffAction,
   updateSalonAction, updateServiceAction,
 } from "./actions";
@@ -278,6 +278,15 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                           );
                         })}
                         <div className="pt-2"><SubmitButton>Saatleri kaydet</SubmitButton></div>
+                      </ActionForm>
+                      <ActionForm action={saveCommissionAction} className="mt-3 flex items-end gap-2 border-t border-line pt-3">
+                        <input type="hidden" name="id" value={s.id} />
+                        <div className="w-36">
+                          <label className="label" htmlFor={`pct-${s.id}`}>Prim (%)</label>
+                          <input className="input tabular h-10" id={`pct-${s.id}`} name="pct" inputMode="numeric" maxLength={3} defaultValue={s.commissionPct ?? ""} placeholder="Yok" />
+                        </div>
+                        <SubmitButton className="btn btn-secondary h-10">Kaydet</SubmitButton>
+                        <p className="hint mb-2.5 hidden sm:block">Kazanç raporunda aylık prim olarak hesaplanır.</p>
                       </ActionForm>
                       <ActionForm action={toggleStaffAction} className="mt-3 border-t border-line pt-3">
                         <input type="hidden" name="id" value={s.id} />

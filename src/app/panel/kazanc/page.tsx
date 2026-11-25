@@ -65,7 +65,25 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
           lt(appointments.startsAt, typeof until === "string" ? zonedToUtc(until, 0, tz) : until),
         )))[0]?.s ?? 0;
 
+    // Ay basindan secilen gune kadar berber bazinda rapor (prim icin)
+    const monthStaff = await tx
+      .select({
+        name: staff.name,
+        pct: staff.commissionPct,
+        done: sql<number>`count(*) filter (where ${appointments.status} = 'completed')`.mapWith(Number),
+        revenue: sql<number>`coalesce(sum(${appointments.priceCents}) filter (where ${appointments.status} = 'completed'), 0)`.mapWith(Number),
+        noShow: sql<number>`count(*) filter (where ${appointments.status} = 'no_show')`.mapWith(Number),
+      })
+      .from(staff)
+      .leftJoin(appointments, and(
+        eq(appointments.staffId, staff.id),
+        gte(appointments.startsAt, zonedToUtc(monthStart, 0, tz)),
+        lt(appointments.startsAt, zonedToUtc(addDays(day, 1), 0, tz)),
+      ))
+      .groupBy(staff.id, staff.name, staff.commissionPct);
+
     return {
+      monthStaff: monthStaff.filter((m) => m.done > 0 || m.noShow > 0),
       dayRows,
       series,
       // Bugun icin gecen haftanin AYNI SAATINE kadar olan kazancla karsilastir (gun bitmeden "%100 dusus" gostermesin)
@@ -192,6 +210,9 @@ export default async function EarningsPage({ searchParams }: { searchParams: Pro
         <EarningsChart data={points} selected={day} base="/panel/kazanc" />
       </section>
 
+      {/* ---- Aylik berber raporu ve prim ---- */}
+      <StaffReport rows={r.monthStaff} period={`1–${Number(day.slice(8))} ${new Intl.DateTimeFormat("tr-TR", { month: "long", timeZone: "UTC" }).format(new Date(day + "T12:00:00Z"))}`} />
+
       {/* ---- Kirilimlar ---- */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Breakdown title="Hizmetlere göre" subtitle="Seçilen gün, tamamlanan" rows={byService} total={earned} />
@@ -237,6 +258,90 @@ function Breakdown({ title, subtitle, rows, total }: { title: string; subtitle: 
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+function StaffReport({ rows, period }: { rows: { name: string; pct: number | null; done: number; revenue: number; noShow: number }[]; period: string }) {
+  const sorted = [...rows].sort((a, b) => b.revenue - a.revenue);
+  const prim = (r: (typeof rows)[number]) => (r.pct ? Math.round((r.revenue * r.pct) / 100) : null);
+  const total = { done: 0, revenue: 0, noShow: 0, prim: 0 };
+  for (const r of sorted) { total.done += r.done; total.revenue += r.revenue; total.noShow += r.noShow; total.prim += prim(r) ?? 0; }
+  return (
+    <section className="card mb-4 overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
+        <div>
+          <h2 className="text-[15px] font-semibold">Berber raporu</h2>
+          <p className="mt-0.5 text-[13px] text-fg-3">{period} · tamamlanan randevular</p>
+        </div>
+        <Link href="/panel/yonetim#berberler" className="text-[13px] font-medium text-brand hover:underline">Prim oranları</Link>
+      </div>
+      {sorted.length === 0 ? (
+        <div className="m-4 flex items-center gap-3 rounded-xl bg-surface-2 px-4 py-5 text-sm text-fg-3 sm:m-5">
+          <Wallet className="size-4" /> Bu ay henüz tamamlanan randevu yok.
+        </div>
+      ) : (
+        <>
+        {/* Telefonda liste */}
+        <ul className="mt-3 divide-y divide-line border-t border-line sm:hidden">
+          {sorted.map((r) => (
+            <li key={r.name} className="px-4 py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="truncate font-medium">{r.name}</span>
+                <span className="tabular shrink-0 font-semibold">{tl(r.revenue)}</span>
+              </div>
+              <p className="tabular mt-0.5 text-[13px] text-fg-3">
+                {r.done} randevu · <span className={r.noShow ? "text-warn" : ""}>{r.noShow} gelmedi</span>
+                {prim(r) !== null && <> · prim <span className="font-medium text-fg-2">{tl(prim(r)!)}</span> (%{r.pct})</>}
+              </p>
+            </li>
+          ))}
+          {sorted.length > 1 && (
+            <li className="flex items-baseline justify-between bg-surface-2/60 px-4 py-3 font-semibold">
+              <span>Toplam</span>
+              <span className="tabular">{tl(total.revenue)}{total.prim ? <span className="ml-2 text-[13px] font-normal text-fg-3">prim {tl(total.prim)}</span> : null}</span>
+            </li>
+          )}
+        </ul>
+        <div className="mt-3 hidden overflow-x-auto sm:block">
+          <table className="w-full min-w-[480px] text-sm">
+            <thead>
+              <tr className="border-y border-line text-left text-xs text-fg-3">
+                <th className="px-4 py-2 font-medium sm:px-5">Berber</th>
+                <th className="px-3 py-2 text-right font-medium">Tamamlanan</th>
+                <th className="px-3 py-2 text-right font-medium">Gelir</th>
+                <th className="px-3 py-2 text-right font-medium">Gelmeyen</th>
+                <th className="px-4 py-2 text-right font-medium sm:px-5">Prim</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {sorted.map((r) => (
+                <tr key={r.name}>
+                  <td className="px-4 py-3 font-medium sm:px-5">{r.name}</td>
+                  <td className="tabular px-3 py-3 text-right">{r.done}</td>
+                  <td className="tabular px-3 py-3 text-right font-semibold">{tl(r.revenue)}</td>
+                  <td className={clsx("tabular px-3 py-3 text-right", r.noShow ? "text-warn" : "text-fg-3")}>{r.noShow}</td>
+                  <td className="tabular px-4 py-3 text-right sm:px-5">
+                    {prim(r) === null ? <span className="text-fg-3">—</span> : <>{tl(prim(r)!)} <span className="text-xs text-fg-3">%{r.pct}</span></>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            {sorted.length > 1 && (
+              <tfoot>
+                <tr className="border-t border-line-strong bg-surface-2/60 font-semibold">
+                  <td className="px-4 py-3 sm:px-5">Toplam</td>
+                  <td className="tabular px-3 py-3 text-right">{total.done}</td>
+                  <td className="tabular px-3 py-3 text-right">{tl(total.revenue)}</td>
+                  <td className="tabular px-3 py-3 text-right">{total.noShow}</td>
+                  <td className="tabular px-4 py-3 text-right sm:px-5">{total.prim ? tl(total.prim) : "—"}</td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+        </>
       )}
     </section>
   );

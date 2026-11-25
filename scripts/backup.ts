@@ -30,7 +30,10 @@ function hasPgDump(): Promise<boolean> {
 
 async function main() {
   mkdirSync(dir, { recursive: true });
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+  // Dosya adinda bilgisayarin yerel saati (or. 03:00 yedegi "...-0300"), UTC degil
+  const d = new Date();
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}`;
   const file = path.join(dir, `berber-${stamp}.sql.gz`);
 
   const args = ["--no-owner", "--no-privileges", "--clean", "--if-exists"];

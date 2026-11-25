@@ -13,6 +13,12 @@ const SESSION_COOKIE = isProd ? "__Host-sid" : "sid";
 export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  // www.randivo.tr -> randivo.tr (tek adres: cerezler, arama motoru ve paylasilan linkler icin)
+  const host = req.headers.get("host") ?? "";
+  if (isProd && host.startsWith("www.")) {
+    return NextResponse.redirect(`https://${host.slice(4)}${pathname}${req.nextUrl.search}`, 308);
+  }
+
   // Yonetici paneli IP kisiti (ADMIN_ALLOWED_IPS): izinli degilse panel hic yokmus gibi 404
   if (pathname === "/yonetici" || pathname.startsWith("/yonetici/")) {
     const allow = parseAllowList(process.env.ADMIN_ALLOWED_IPS);
